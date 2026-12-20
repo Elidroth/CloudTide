@@ -207,6 +207,8 @@ details[open].card > summary .chev { transform: rotate(180deg); }
 .note { color: var(--muted); font-size: 11.5px; }
 .err { color: var(--danger); font-size: 13px; margin-top: 8px; user-select: text; }
 
+#s-update { margin-left: auto; padding: 0 9px; font-size: 11.5px; }
+#s-update[hidden] { display: none; }
 .status { background: var(--status-grad, var(--status)); color: var(--muted); font-size: 11.5px; padding: 3px 14px; display: flex; gap: 18px; border-top: 1px solid var(--line); }
 .status .up { color: var(--orange); }
 .status .down { color: var(--accent); }

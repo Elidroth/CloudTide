@@ -13,6 +13,12 @@ Neden: eşitleme her an **duraklatılabilir, sürdürülebilir ve durdurulabilir
 - Canlı hız grafiği, sistem tepsisi menüsü, 3 tema
 - Windows ile başlama, istenirse tepside (simge durumunda)
 
+## Kurulum
+
+[Releases](https://github.com/Elidroth/CloudTide/releases/latest) sayfasından `CloudTide_<sürüm>_x64-setup.exe` dosyasını indirip çalıştırın. Yönetici izni gerekmez; kullanıcı klasörüne kurulur.
+
+Kurulu CloudTide günde bir kez yeni sürüm arar (**Ayarlar → Güncellemeler**). Yeni sürüm bulununca alt çubukta bildirim çıkar; **Güncelle**'ye basınca imzası doğrulanıp kurulur ve uygulama yeniden başlar. Yarım kalan aktarımlar kaldığı yerden sürer.
+
 ## Derleme
 
 Gerekenler: Rust (stable), Windows 10/11 (WebView2 Windows 11'de hazır gelir).
@@ -21,6 +27,22 @@ Gerekenler: Rust (stable), Windows 10/11 (WebView2 Windows 11'de hazır gelir).
 cargo run -p cloudtide-app      # uygulama
 cargo test                      # testler
 ```
+
+Kurulum paketi (Tauri CLI gerekir: `cargo install tauri-cli --version "^2" --locked`):
+
+```
+cd crates/cloudtide-app
+cargo tauri build               # target/release/bundle/nsis/*-setup.exe
+```
+
+### Yeni sürüm yayınlama
+
+Güncellemeler bir imzalama anahtarıyla imzalanır; uygulama yalnızca bu anahtarla imzalı sürümleri kurar. Açık anahtar `tauri.conf.json` içindedir, gizli anahtar depoda **yoktur**.
+
+1. Bir kez: `cargo tauri signer generate -w %USERPROFILE%\.tauri\cloudtide.key`, çıkan açık anahtarı `tauri.conf.json → plugins.updater.pubkey`'e yazın. Gizli anahtarı GitHub deposunun **Settings → Secrets → Actions** bölümüne `TAURI_SIGNING_PRIVATE_KEY` (parola verdiyseniz `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) olarak ekleyin. Anahtarı kaybederseniz kurulu sürümler bir daha güncellenemez.
+2. Her sürümde: kök `Cargo.toml`'daki `version`'ı artırın, commit'leyin, aynı sürümle etiket gönderin: `git tag v0.2.0 && git push origin v0.2.0`. `.github/workflows/release.yml` kurulum paketini derler, imzalar ve `latest.json` ile birlikte yayınlar.
+
+Güncelleme adresi `tauri.conf.json → plugins.updater.endpoints`'tedir; çatallayanlar kendi depolarını yazmalıdır. Depo gizliyse sürümler indirilemez, otomatik güncelleme çalışmaz.
 
 ## OneDrive girişi
 

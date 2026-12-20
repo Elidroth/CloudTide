@@ -4,6 +4,21 @@ const LANGS = [["en", "English"], ["tr", "Türkçe"], ["de", "Deutsch"], ["fr", 
 const COLS = { en: 0, de: 1, fr: 2, it: 3, pt: 4 };
 
 const TEXT = {
+  "Güncelleme indiriliyor: {v}": ["Downloading update: {v}", "Update wird geladen: {v}", "Téléchargement de la mise à jour : {v}", "Download dell'aggiornamento: {v}", "Baixando atualização: {v}"],
+  "Yeni sürüm var: {v}": ["New version available: {v}", "Neue Version verfügbar: {v}", "Nouvelle version disponible : {v}", "Nuova versione disponibile: {v}", "Nova versão disponível: {v}"],
+  "Güncellemeler": ["Updates", "Updates", "Mises à jour", "Aggiornamenti", "Atualizações"],
+  "Otomatik denetle": ["Check automatically", "Automatisch prüfen", "Vérifier automatiquement", "Controlla automaticamente", "Verificar automaticamente"],
+  "Günde bir kez yeni sürüm olup olmadığına bakar; kurmadan önce sorar.": ["Looks for a new version once a day; asks before installing.", "Sucht einmal täglich nach einer neuen Version; fragt vor der Installation.", "Recherche une nouvelle version une fois par jour ; demande avant d'installer.", "Cerca una nuova versione una volta al giorno; chiede prima di installare.", "Procura uma nova versão uma vez por dia; pergunta antes de instalar."],
+  "Sürüm {v}": ["Version {v}", "Version {v}", "Version {v}", "Versione {v}", "Versão {v}"],
+  "Yeni sürüm hazır: {v}": ["New version ready: {v}", "Neue Version bereit: {v}", "Nouvelle version prête : {v}", "Nuova versione pronta: {v}", "Nova versão pronta: {v}"],
+  "Yeni sürümler GitHub'dan imzalı olarak indirilir.": ["New versions are downloaded signed from GitHub.", "Neue Versionen werden signiert von GitHub geladen.", "Les nouvelles versions sont téléchargées signées depuis GitHub.", "Le nuove versioni vengono scaricate firmate da GitHub.", "As novas versões são baixadas assinadas do GitHub."],
+  "Güncelle ve yeniden başlat": ["Update and restart", "Aktualisieren und neu starten", "Mettre à jour et redémarrer", "Aggiorna e riavvia", "Atualizar e reiniciar"],
+  "Güncellemeleri denetle": ["Check for updates", "Nach Updates suchen", "Rechercher des mises à jour", "Controlla aggiornamenti", "Verificar atualizações"],
+  "CloudTide güncel": ["CloudTide is up to date", "CloudTide ist aktuell", "CloudTide est à jour", "CloudTide è aggiornato", "O CloudTide está atualizado"],
+  "Güncelleme denetlenemedi: {e}": ["Could not check for updates: {e}", "Updates konnten nicht geprüft werden: {e}", "Impossible de vérifier les mises à jour : {e}", "Impossibile controllare gli aggiornamenti: {e}", "Não foi possível verificar atualizações: {e}"],
+  "Güncelleme indiriliyor…": ["Downloading update…", "Update wird geladen…", "Téléchargement de la mise à jour…", "Download dell'aggiornamento…", "Baixando atualização…"],
+  "Güncelleme kurulamadı: {e}": ["Could not install the update: {e}", "Update konnte nicht installiert werden: {e}", "Impossible d'installer la mise à jour : {e}", "Impossibile installare l'aggiornamento: {e}", "Não foi possível instalar a atualização: {e}"],
+  "Yeni sürüm {v} · Güncelle": ["New version {v} · Update", "Neue Version {v} · Aktualisieren", "Nouvelle version {v} · Mettre à jour", "Nuova versione {v} · Aggiorna", "Nova versão {v} · Atualizar"],
   // sidebar and pages
   "Genel Bakış": ["Overview", "Übersicht", "Vue d'ensemble", "Panoramica", "Visão geral"],
   "Ayarlar": ["Settings", "Einstellungen", "Paramètres", "Impostazioni", "Definições"],
@@ -221,6 +236,8 @@ function t(tr, vars) {
 // Lines from the sync engine come in Turkish; these patterns map them to the
 // keys above. A line no pattern knows is shown as it came.
 const ENGINE = [
+  [/^Güncelleme indiriliyor: (.*)$/, (m) => t("Güncelleme indiriliyor: {v}", { v: m[1] })],
+  [/^Yeni sürüm var: (.*)$/, (m) => t("Yeni sürüm var: {v}", { v: m[1] })],
   [/^(.+)'(?:da|de|ta|te)ki değişiklikler alınıyor$/, (m) => t("{x} içindeki değişiklikler alınıyor", { x: m[1] })],
   [/^(.+)'(?:da|de|ta|te)n silindi \(çöp kutusunda\): (.*)$/s, (m) => t("{x} içinden silindi (çöp kutusunda): {p}", { x: m[1], p: m[2] })],
   [/^İsteğe bağlı olarak eklendi: (.*)$/s, (m) => t("Online olarak eklendi: {p}", { p: m[1] })],

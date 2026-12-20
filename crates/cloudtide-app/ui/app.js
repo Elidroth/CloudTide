@@ -19,6 +19,8 @@ const LOG_PREFIX = { onedrive: "OneDrive: ", onedrive_business: "OneDrive İş: 
 const isAcct = (v) => v in ACCOUNTS;
 // The account a folder list belongs to: the wizard's while it is open, else the page's.
 const curAcct = () => ($("#overlay").classList.contains("show") ? W.acct : view);
+let update = null;        // newer release found: { version, notes }
+let version = "";         // this build's version
 let state = "running";   // from the backend tick
 const samples = [];      // last speed samples {up, down} per second, all accounts
 const acctSamples = { onedrive: [], onedrive_business: [], icloud: [] };
@@ -45,6 +47,7 @@ const ICON = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/>',
   pause: '<path d="M9 5v14M15 5v14"/>',
+  download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
   play: '<path d="M7 5l12 7-12 7z"/>',
   open: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5H5V5h5"/>',
   logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/>',
@@ -66,6 +69,13 @@ function fmtBytes(n) {
 const fmtSpeed = (n) => fmtBytes(n) + t("/sn");
 const limitText = (k) => (k > 0 ? fmtSpeed(k * 1024) : t("sınırsız"));
 const STATE_TEXT = { running: "Eşitleme açık", paused: "Duraklatıldı", schedule: "Eşitleme saatleri dışında" };
+
+// Status bar notice for a found update; a click installs it.
+function showUpdate() {
+  const el = $("#s-update");
+  el.hidden = !update;
+  if (update) el.textContent = t("Yeni sürüm {v} · Güncelle", { v: update.version });
+}
 
 function toast(msg) {
   const el = $("#toast");
@@ -233,7 +243,12 @@ function settings() {
       ${row(t("Tema"), t("Dark Fusion varsayılan koyu temadır."), `<div class="seg">${theme("fusion", "Dark Fusion")}${theme("light", t("Açık"))}${theme("black", t("Siyah"))}</div>`)}
       ${row(t("Menü simgeleri"), t("Sol menüdeki simgelerin boyutu."), `<div class="seg">${pick("side_icons", "large", t("Büyük"))}${pick("side_icons", "small", t("Küçük"))}</div>`)}
     </div>
-    <div class="note">CloudTide 0.1.0 · ${t("Ayar dosyası: {path}", { path: "%APPDATA%\\CloudTide\\config.json" })}</div>`;
+    <div class="card"><h2>${ic("download")}${t("Güncellemeler")}</h2>
+      ${row(t("Otomatik denetle"), t("Günde bir kez yeni sürüm olup olmadığına bakar; kurmadan önce sorar."), sw("auto_update"))}
+      ${row(t("Sürüm {v}", { v: version }), update ? t("Yeni sürüm hazır: {v}", { v: update.version }) : t("Yeni sürümler GitHub'dan imzalı olarak indirilir."),
+        update ? `<button class="btn primary" data-act="update-install">${t("Güncelle ve yeniden başlat")}</button>` : `<button class="btn" data-act="update-check">${t("Güncellemeleri denetle")}</button>`)}
+    </div>
+    <div class="note">CloudTide ${version} · ${t("Ayar dosyası: {path}", { path: "%APPDATA%\\CloudTide\\config.json" })}</div>`;
 }
 
 // ---------- speed limit picker ----------
@@ -763,6 +778,20 @@ const ACT = {
     try { await invoke("onedrive_sign_out", { account: view }); } catch (e) { toast(e); }
     cfg = await invoke("get_config"); delete quota[view]; delete folders[view]; render();
   },
+  "update-check": async (el) => {
+    el.disabled = true;
+    try {
+      update = await invoke("check_update");
+      if (!update) toast(t("CloudTide güncel"));
+      showUpdate();
+    } catch (e) { toast(t("Güncelleme denetlenemedi: {e}", { e })); }
+    render();
+  },
+  "update-install": async (el) => {
+    el.disabled = true;
+    toast(t("Güncelleme indiriliyor…"));
+    try { await invoke("install_update"); } catch (e) { toast(t("Güncelleme kurulamadı: {e}", { e })); el.disabled = false; }
+  },
   "sync-now": async () => { await invoke("sync_now"); toast(t("Eşitleme başlatıldı")); },
   "open-local": () => invoke("open_folder", { path: cfg[view].local }).catch(toast),
   "change-local": async () => { const p = await invoke("pick_folder"); if (p) { cfg[view].local = p; save(); } },
@@ -861,8 +890,10 @@ listen("config-changed", async () => { cfg = await invoke("get_config"); render(
 
 (async () => {
   cfg = await invoke("get_config");
+  version = await window.__TAURI__.app.getVersion();
   applyTheme();
   await render();
+  await listen("update-available", (e) => { update = e.payload; showUpdate(); if (view === "settings") render(); });
   await listen("tick", (e) => {
     state = e.payload.state;
     busy = e.payload.busy;

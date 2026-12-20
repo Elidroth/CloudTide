@@ -75,6 +75,7 @@ struct Config {
     start_at_login: bool,
     /// Started with Windows: stay in the tray instead of opening the window.
     start_minimized: bool,
+    auto_update: bool,
     /// Side menu icon size: "large" or "small".
     side_icons: String,
     /// Interface language: en, tr, de, fr, it or pt.
@@ -100,6 +101,7 @@ impl Default for Config {
             schedule: vec![ALL_DAY; 7],
             start_at_login: false, // opt-in: enabling registers this exe in the Run key
             start_minimized: true,
+            auto_update: true,
             side_icons: "large".into(),
             lang: "en".into(),
             onedrive: Account::default(),
@@ -185,6 +187,48 @@ type R<T> = Result<T, String>;
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+#[derive(Serialize, Clone)]
+struct UpdateInfo {
+    version: String,
+    notes: String,
+}
+
+/// Asks the release feed (tauri.conf.json → plugins.updater) whether a newer signed build exists.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> R<Option<UpdateInfo>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let found = app.updater().map_err(err)?.check().await.map_err(err)?;
+    Ok(found.map(|u| UpdateInfo { version: u.version, notes: u.body.unwrap_or_default() }))
+}
+
+/// Downloads the update, checks its signature, runs the installer and restarts.
+/// Interrupted transfers resume after the restart, so nothing is lost.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> R<()> {
+    use tauri_plugin_updater::UpdaterExt;
+    let Some(update) = app.updater().map_err(err)?.check().await.map_err(err)? else {
+        return Err("Güncelleme bulunamadı".into());
+    };
+    app.state::<AppState>().log(&format!("Güncelleme indiriliyor: {}", update.version));
+    update.download_and_install(|_, _| {}, || {}).await.map_err(err)?;
+    app.restart()
+}
+
+/// Checks a minute after start and then once a day, when the user allows it.
+async fn update_loop(app: AppHandle) {
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    loop {
+        let on = app.state::<AppState>().cfg.lock().unwrap().auto_update;
+        if on {
+            if let Ok(Some(u)) = check_update(app.clone()).await {
+                app.state::<AppState>().log(&format!("Yeni sürüm var: {}", u.version));
+                let _ = app.emit("update-available", u);
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
+    }
 }
 
 #[tauri::command]
@@ -673,6 +717,7 @@ fn main() {
         // A second copy would sync the same folders twice: show this one instead.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // Closing the window keeps CloudTide syncing in the tray; "Çıkış" quits.
         .on_window_event(|w, e| {
             if let WindowEvent::CloseRequested { api, .. } = e {
@@ -737,6 +782,7 @@ fn main() {
             app.manage(state);
             tauri::async_runtime::spawn(ticker(app.handle().clone()));
             tauri::async_runtime::spawn(sync_loop(app.handle().clone()));
+            tauri::async_runtime::spawn(update_loop(app.handle().clone()));
             build_tray(app.handle())?;
             if !quiet {
                 show_main(app.handle());
@@ -758,6 +804,8 @@ fn main() {
             onedrive_folders,
             onedrive_quota,
             sync_now,
+            check_update,
+            install_update,
         ])
         .run(tauri::generate_context!())
         .expect("CloudTide could not start");
