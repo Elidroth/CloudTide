@@ -77,6 +77,10 @@ body.icons-large .mini { margin-left: 32px !important; }
 .nav:focus-visible, .btn:focus-visible, .seg button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .nav:focus:not(:focus-visible) { outline: none; }
 .side-bottom { margin-top: auto; }
+.nav.support .i { color: #f5b041; }
+.coffee { text-align: center; padding: 6px 4px 2px; }
+.coffee .big { width: 56px; height: 56px; color: #f5b041; stroke-width: 1.5; }
+.coffee p { margin: 10px 0 0; line-height: 1.55; }
 .side-toggle { align-self: flex-end; }
 body.side-mini .side-toggle { align-self: flex-start; }
 /* Narrow side menu: icons only, nothing moves; the names show as tooltips. */

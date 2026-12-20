@@ -65,6 +65,8 @@ const ICON = {
   maximize: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
   restore: '<rect x="5" y="8" width="11" height="11" rx="1.5"/><path d="M8 8V5h11v11h-3"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  coffee: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3c-.6 1 .6 2 0 3M12 3c-.6 1 .6 2 0 3"/><path d="M3 21h14"/>',
+  heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
   apple: '<path d="M16 3c-1.5.2-3 1.4-3 3 1.5 0 3-1.2 3-3z"/><path d="M12.5 8c-1-.5-2.5-1-4-.5C6 8.3 5 11 5.5 14c.5 3 2.5 6 4 6 1 0 1.5-.5 2.5-.5s1.5.5 2.5.5c1.5 0 3.5-3 4-6-2-.8-2.5-4-.5-5.5-1-1.2-2.5-1.5-3.5-1z"/>',
 };
 const ic = (n) => `<svg class="i" viewBox="0 0 24 24">${ICON[n]}</svg>`;
@@ -180,6 +182,8 @@ function renderSide() {
   }).join("");
   $("#add-account").innerHTML = ic("plus") + `<span class="lbl">${t("Hesap ekle")}</span>`;
   $("#add-account").title = t("Hesap ekle");
+  $("#support").innerHTML = ic("coffee") + `<span class="lbl">${t("Destek ol")}</span>`;
+  $("#support").title = t("Destek ol");
   const mini = document.body.classList.contains("side-mini");
   $("#side-toggle").innerHTML = ic(mini ? "chevsR" : "chevsL");
   $("#side-toggle").title = t(mini ? "Menüyü genişlet" : "Menüyü daralt");
@@ -742,6 +746,16 @@ async function runSignin(box, k) {
 }
 
 // ---------- dialogs ----------
+function openSupport() {
+  openDialog(`<div class="head"><h2 style="margin:0">${t("CloudTide'a destek ol")}</h2></div>
+    <div class="body coffee">${ic("coffee").replace('class="i"', 'class="i big"')}
+      <p>${t("CloudTide'ı boş zamanlarımda, eşitlemeyi istediğim an durdurabilmek için geliştiriyorum. Reklam yok, abonelik yok, verilerinizi kimseyle paylaşmıyor.")}</p>
+      <p>${t("İşinize yaradıysa bir kahve ısmarlayarak destek olabilirsiniz. Her destek yeni özelliklere ve daha fazla bulut hizmetine zaman ayırmamı sağlıyor.")}</p>
+      <p class="note">${t("Teşekkürler, iyi ki varsınız!")}</p></div>
+    <div class="foot"><button class="btn" data-act="close-dialog">${t("Belki sonra")}</button>
+      <button class="btn primary" data-act="support-open">${ic("coffee")} ${t("Bir kahve ısmarla")}</button></div>`);
+}
+
 function openDialog(html) { $("#dialog").innerHTML = html; $("#overlay").classList.add("show"); }
 function closeDialog() { $("#overlay").classList.remove("show"); $("#dialog").innerHTML = ""; }
 
@@ -905,6 +919,8 @@ const ACT = {
   "open-local": () => invoke("open_folder", { path: cfg[view].local }).catch(toast),
   "change-local": async () => { const p = await invoke("pick_folder"); if (p) { cfg[view].local = p; save(); } },
   copy: (el) => navigator.clipboard.writeText(el.dataset.v),
+  "close-dialog": () => closeDialog(),
+  "support-open": () => { invoke("open_support").catch((e) => toast(String(e))); closeDialog(); },
   wizard: (el) => openWizard(cfg.setup_done ? 1 : 0, el?.dataset.acct),
   "w-acct": (el) => { pickWizardAccount(el.dataset.v); renderWizard(); },
   "w-root": async () => { const p = await invoke("pick_folder"); if (p) { W.root = p; if (!W.localTouched) W.local = p + "\\" + ACCOUNTS[W.acct]; renderWizard(); } },
@@ -943,6 +959,7 @@ document.addEventListener("click", (e) => {
   const nav = e.target.closest("[data-view]");
   if (nav) { view = nav.dataset.view; render(); if (isAcct(view) || view === "overview") loadQuota(); return; }
   if (e.target.closest("#add-account")) return ACT.wizard();
+  if (e.target.closest("#support")) return openSupport();
   const file = e.target.closest("[data-file]");
   if (file && !e.target.closest("button")) return pickFile(file.dataset.file, e);
   const el = e.target.closest("[data-act]");

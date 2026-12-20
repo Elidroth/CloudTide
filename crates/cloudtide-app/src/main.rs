@@ -482,6 +482,12 @@ fn open_folder(path: String) -> R<()> {
     Ok(())
 }
 
+/// Opens the developer's support page; the address is fixed here, never taken from the page.
+#[tauri::command]
+fn open_support() -> R<()> {
+    onedrive::open_in_browser("https://buymeacoffee.com/shindorei").map_err(err)
+}
+
 /// The OneDrive accounts: config key, sign-in kind, display name.
 const ONEDRIVES: [(&str, Kind, &str); 2] =
     [("onedrive", Kind::Personal, "OneDrive"), ("onedrive_business", Kind::Business, "OneDrive İş")];
@@ -892,6 +898,7 @@ fn main() {
             resume_all,
             pick_folder,
             open_folder,
+            open_support,
             onedrive_sign_in,
             onedrive_sign_out,
             onedrive_folders,
