@@ -22,18 +22,18 @@ cargo run -p cloudtide-app      # uygulama
 cargo test                      # testler
 ```
 
-## OneDrive: Azure uygulama kaydı
+## OneDrive girişi
 
-OneDrive girişi için kendi (ücretsiz) Azure uygulama kaydınız gerekir; uygulamada gömülü bir kimlik yoktur.
+Uygulamada **Oturum aç**'a basın; Microsoft'un giriş sayfası tarayıcıda açılır. Parolanız yalnızca Microsoft'a gider.
+
+CloudTide kendi Azure uygulama kaydıyla gelir (client ID gizli bir bilgi değildir). Çatallayıp dağıtıyorsanız kendi kaydınızı kullanın:
 
 1. portal.azure.com → **App registrations → New registration**
 2. Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**
 3. **Authentication → Add a platform → Mobile and desktop applications** → `http://localhost`
 4. **Authentication → Allow public client flows: Yes**
 5. **API permissions**: Microsoft Graph → `Files.ReadWrite`, `offline_access` (delegated)
-6. **Overview** sayfasındaki **Application (client) ID**'yi uygulamada **Ayarlar → Microsoft uygulama kaydı** alanına yapıştırın (ya da `CLOUDTIDE_CLIENT_ID` ortam değişkeniyle verin).
-
-Client secret gerekmez; oluşturmayın.
+6. **Application (client) ID**'yi **Ayarlar → Microsoft uygulama kaydı** alanına yazın ya da `CLOUDTIDE_CLIENT_ID` ortam değişkeniyle verin.
 
 ## iCloud Drive
 

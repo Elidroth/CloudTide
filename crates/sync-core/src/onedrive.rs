@@ -17,8 +17,11 @@ pub const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 /// Graph wants every chunk but the last to be a multiple of 320 KiB.
 pub const CHUNK: usize = 16 * 320 * 1024; // 5 MiB
 
-/// The Azure app registration to sign in with (its "Application (client) ID").
-/// Each user brings their own: see README. `CLOUDTIDE_CLIENT_ID` wins over it.
+/// CloudTide's own Azure app registration. A public client ID, not a secret:
+/// every desktop app that signs in to Microsoft ships one. Users just sign in.
+const DEFAULT_CLIENT_ID: &str = "e6152c5d-e6ca-4b01-a812-eb67529059c4";
+
+/// Optional override (Ayarlar → Microsoft uygulama kaydı); `CLOUDTIDE_CLIENT_ID` wins over both.
 static CLIENT_ID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 pub fn set_client_id(id: &str) {
@@ -123,11 +126,8 @@ pub async fn saved_token(kind: Kind) -> Result<Option<String>> {
 }
 
 fn client_id() -> Result<String> {
-    let id = std::env::var("CLOUDTIDE_CLIENT_ID").unwrap_or_else(|_| CLIENT_ID.lock().unwrap().clone());
-    if id.is_empty() {
-        bail!("Microsoft uygulama kimliği (client ID) girilmemiş: Ayarlar → Microsoft uygulama kaydı");
-    }
-    Ok(id)
+    let own = CLIENT_ID.lock().unwrap().clone();
+    Ok(std::env::var("CLOUDTIDE_CLIENT_ID").unwrap_or(if own.is_empty() { DEFAULT_CLIENT_ID.into() } else { own }))
 }
 
 /// Authorization code + PKCE: Microsoft's sign-in page sends the browser

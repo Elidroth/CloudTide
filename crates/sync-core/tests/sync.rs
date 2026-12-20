@@ -361,6 +361,23 @@ async fn pause_holds_the_pass_and_missing_local_folder_stops_it() {
     assert!(f.s.lock().unwrap().get("Docs/a.txt").is_some());
 }
 
+#[tokio::test]
+async fn a_new_empty_local_folder_downloads_again_instead_of_deleting() {
+    let (server, f) = fake().await;
+    f.s.lock().unwrap().put("Docs/a.txt", b"aaa", 1_700_000_000);
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("state.db");
+    assert_eq!(run(&job(&server, &dir.path().join("Old"), &db, SyncControl::new())).await.downloaded, 1);
+
+    // The user deleted the old folder and points the account at a new, empty one.
+    let new = dir.path().join("New");
+    std::fs::create_dir_all(&new).unwrap();
+    let r = run(&job(&server, &new, &db, SyncControl::new())).await;
+    assert_eq!((r.downloaded, r.deleted_remote), (1, 0), "{r:?}");
+    assert!(f.s.lock().unwrap().get("Docs/a.txt").is_some());
+    assert_eq!(read(&new.join("Docs/a.txt")), "aaa");
+}
+
 /// Reads a file from another process, the way Explorer or an app would.
 /// The paths go through the environment: it keeps Turkish letters intact.
 fn read_elsewhere(p: &Path) -> Vec<u8> {

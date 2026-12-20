@@ -706,6 +706,14 @@ impl Job {
             bail!("Yerel klasör bulunamadı: {}", self.local.display());
         }
         std::fs::create_dir_all(&self.local)?;
+        // A new or emptied local folder (moved, renamed, deleted by hand) means
+        // "start over", never "the user deleted everything": forget, then download.
+        if !base.is_empty() && std::fs::read_dir(&self.local)?.next().is_none() {
+            for k in base.keys().cloned().collect::<Vec<_>>() {
+                db.forget(&k)?;
+            }
+            base.clear();
+        }
         // Forget what left the selection, so turning a folder on again later
         // compares afresh instead of deleting what is missing on one side.
         for (k, b) in base.clone() {

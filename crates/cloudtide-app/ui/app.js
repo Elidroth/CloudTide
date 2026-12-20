@@ -206,7 +206,7 @@ function settings() {
       <div class="note" style="margin-top:6px">Dolu saatlerde eşitleme serbest. Sürükleyerek boyayın; gün veya saat başlığına tıklayınca tüm satır / sütun değişir. Turuncu çerçeve şu anki saat.</div>
     </div>
     <div class="card"><h2>${ic("user")}Microsoft uygulama kaydı</h2>
-      ${row("Uygulama (client) kimliği", "OneDrive girişi için kendi Azure uygulama kaydınızın kimliği. Nasıl alınacağı README'de anlatılır. Gizli bir bilgi değildir.", `<input class="cid" data-cfg="microsoft_client_id" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000" value="${esc(cfg.microsoft_client_id || "")}">`)}
+      ${row("Kendi uygulama kimliğiniz (isteğe bağlı)", "Boş bırakın: CloudTide kendi kaydını kullanır. Kendi Azure kaydınızı kullanmak isterseniz kimliğini buraya yazın (README).", `<input class="cid" data-cfg="microsoft_client_id" spellcheck="false" placeholder="Varsayılan" value="${esc(cfg.microsoft_client_id || "")}">`)}
     </div>
     <div class="card"><h2>${ic("palette")}Görünüm</h2>
       ${row("Tema", "Dark Fusion varsayılan koyu temadır.", `<div class="seg">${theme("fusion", "Dark Fusion")}${theme("light", "Açık")}${theme("black", "Siyah")}</div>`)}
