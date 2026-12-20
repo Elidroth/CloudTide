@@ -15,7 +15,9 @@
         "height": 768,
         "minWidth": 860,
         "minHeight": 600,
-        "visible": false
+        "visible": false,
+        "decorations": false,
+        "shadow": true
       }
     ],
     "security": {

@@ -1,8 +1,8 @@
-﻿# CloudTide
+# CloudTide
 
 **OneDrive (kişisel ve iş) ve iCloud Drive için, istediğim an durdurabildiğim bir Windows eşitleme uygulaması.**
 
-![CloudTide genel bakış](docs/images/overview.png)
+![CloudTide ana ekran](docs/images/overview.png)
 
 ## Neden?
 
@@ -25,7 +25,7 @@ Rust ve Tauri ile yazıldı. Arka planda sessizce çalışıyor ve sistem tepsis
 
 ## Ekranlar ve ne işe yaradıkları
 
-### Genel Bakış
+### Ana ekran
 
 Uygulamayı açınca ilk gördüğüm yer (yukarıdaki görsel).
 
@@ -37,7 +37,7 @@ Uygulamayı açınca ilk gördüğüm yer (yukarıdaki görsel).
 
 ### Sol menü
 
-Genel Bakış, Ayarlar ve hesaplar burada. Bir hesabın yanında dönen oklar o hesabın şu an eşitlendiğini gösterir. Sol alttaki **«** düğmesi menüyü yalnızca simgelere indirir; simgelerin üzerine gelince adları görünür.
+Üstte Ana ekran, ortada hesaplar, en altta Ayarlar var. Bir hesabın yanında dönen oklar o hesabın şu an eşitlendiğini gösterir. Sol alttaki **«** düğmesi menüyü yalnızca simgelere indirir; simgelerin üzerine gelince adları görünür.
 
 ![Daraltılmış menü, Siyah tema](docs/images/black-mini.png)
 
@@ -49,13 +49,13 @@ Bir hesaba tıklayınca açılır. Yalnızca o hesabın durumunu, hız grafiğin
 
 ### Hesap sayfası: Klasörler
 
-Neyin nasıl eşitleneceğini burada seçiyorum. Her satırda üç seçenek var:
+Neyin nasıl eşitleneceğini burada seçiyorum. Her satırda üç simge var; farenin üzerinde bekleyince ne işe yaradığı yazar:
 
 | Seçenek | Ne olur? |
 |---|---|
-| **Kapalı** | Bu bilgisayara gelmez, bulutta kalır. |
-| **Online** | Gezgin'de bulut simgesiyle görünür ama diskte yer kaplamaz; açtığım an iner. |
-| **Lokal** | Her şey bu bilgisayarda da durur, internet olmadan da açılır. |
+| ⊘ **Kapalı** | Bu bilgisayara gelmez, bulutta kalır. |
+| ☁ **Online** | Gezgin'de bulut simgesiyle görünür ama diskte yer kaplamaz; açtığım an iner. |
+| 🖥 **Lokal** | Her şey bu bilgisayarda da durur, internet olmadan da açılır. |
 
 - Bir klasörün seçimi içindeki her şeye geçer. Alt klasörleri **›** okuyla açıp ayrı ayrı değiştirebilirim; örneğin "Projeler" Lokal'ken içindeki "Mobil Uygulama" Kapalı olabilir.
 - **Kök klasördeki dosyalar** satırını açınca dosyalar tek tek listelenir. Gezgin'deki gibi **Shift** ile aralık, **Ctrl** ile tek tek seçebilirim. Seçili dosyalardan birinin ayarını değiştirince hepsi birlikte değişir.
@@ -112,6 +112,10 @@ Pencereyi kapatınca CloudTide kapanmaz, tepside eşitlemeye devam eder. Tepsi s
 Dark Fusion (varsayılan), Açık ve Siyah.
 
 ![Açık tema](docs/images/light.png)
+
+### Pencere
+
+CloudTide'ın kendi başlık çubuğu var: sağ üstteki düğmeler pencereyi simge durumuna küçültür, ekranı kaplatır ya da tepsiye gizler. Sayfanın üstündeki boş şerit tutulup sürüklenerek pencere taşınır; çift tıklayınca ekranı kaplar.
 
 ## Kurulum
 

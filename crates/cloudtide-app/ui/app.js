@@ -61,6 +61,10 @@ const ICON = {
   palette: '<circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="16" cy="10" r="1.2"/>',
   briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  minimize: '<path d="M6 12h12"/>',
+  maximize: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
+  restore: '<rect x="5" y="8" width="11" height="11" rx="1.5"/><path d="M8 8V5h11v11h-3"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
   apple: '<path d="M16 3c-1.5.2-3 1.4-3 3 1.5 0 3-1.2 3-3z"/><path d="M12.5 8c-1-.5-2.5-1-4-.5C6 8.3 5 11 5.5 14c.5 3 2.5 6 4 6 1 0 1.5-.5 2.5-.5s1.5.5 2.5.5c1.5 0 3.5-3 4-6-2-.8-2.5-4-.5-5.5-1-1.2-2.5-1.5-3.5-1z"/>',
 };
 const ic = (n) => `<svg class="i" viewBox="0 0 24 24">${ICON[n]}</svg>`;
@@ -160,7 +164,7 @@ async function save(redraw = true) {
 
 // ---------- sidebar ----------
 function renderSide() {
-  const label = { overview: [ic("home"), t("Genel Bakış")], settings: [ic("gear"), t("Ayarlar")] };
+  const label = { overview: [ic("home"), t("Ana ekran")], settings: [ic("gear"), t("Ayarlar")] };
   document.querySelectorAll(".side > .nav[data-view]").forEach((b) => {
     const [icon, text] = label[b.dataset.view];
     b.innerHTML = `${icon}<span class="lbl">${text}</span>`;
@@ -180,7 +184,46 @@ function renderSide() {
   $("#side-toggle").innerHTML = ic(mini ? "chevsR" : "chevsL");
   $("#side-toggle").title = t(mini ? "Menüyü genişlet" : "Menüyü daralt");
   movePill();
+  winButtons();
 }
+
+// ---------- window frame ----------
+const win = window.__TAURI__.window?.getCurrentWindow?.();
+async function winButtons() {
+  const max = win ? await win.isMaximized().catch(() => false) : false;
+  for (const [k, n, tip] of [["minimize", "minimize", "Simge durumuna küçült"], ["maximize", max ? "restore" : "maximize", max ? "Önceki boyut" : "Ekranı kapla"], ["close", "close", "Tepsiye gizle"]]) {
+    const b = $(`[data-win="${k}"]`);
+    b.innerHTML = ic(n);
+    b.setAttribute("aria-label", t(tip));
+    b.dataset.tip = esc(t(tip));
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-win]");
+  if (!b || !win) return;
+  if (b.dataset.win === "minimize") win.minimize();
+  else if (b.dataset.win === "maximize") win.toggleMaximize();
+  else win.close(); // the app turns this into "hide to tray"
+});
+window.addEventListener("resize", () => winButtons());
+
+// One tooltip for every [data-tip], shown after a short rest of the mouse.
+let tipTimer = null;
+document.addEventListener("mouseover", (e) => {
+  const el = e.target.closest("[data-tip]"), tip = $("#tip");
+  clearTimeout(tipTimer);
+  tip.classList.remove("show");
+  if (!el) return;
+  tipTimer = setTimeout(() => {
+    tip.innerHTML = el.dataset.tip;
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const below = r.bottom + 6 + h < innerHeight;
+    tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + "px";
+    tip.style.top = (below ? r.bottom + 6 : r.top - h - 6) + "px";
+    tip.classList.add("show");
+  }, 450);
+});
+document.addEventListener("mousedown", () => { clearTimeout(tipTimer); $("#tip").classList.remove("show"); });
 
 // The page-coloured piece behind the selected tab; it slides between tabs.
 let pillAt = null;
@@ -209,7 +252,7 @@ function acctCard(k) {
 
 function overview() {
   return `
-    <h1>${t("Genel Bakış")}</h1><div class="sub">${t("Tüm hesapların eşitleme durumu")}</div>
+    <h1>${t("Ana ekran")}</h1><div class="sub">${t("Tüm hesapların eşitleme durumu")}</div>
     ${statusCard()}
     ${speedCard(t("Sınır: ↑ {up} · ↓ {down}", { up: limitText(cfg.up_kbps), down: limitText(cfg.down_kbps) }))}
     <div class="grid3">
@@ -390,13 +433,18 @@ function effMode(modes, p) {
   return "off";
 }
 
-const MODES = [["off", "Kapalı"], ["ondemand", "Online"], ["on", "Lokal"]]; // labels go through t()
+// [value, name, icon, what it does]; text goes through t()
+const MODES = [
+  ["off", "Kapalı", "off", "Bu bilgisayara gelmez, bulutta kalır."],
+  ["ondemand", "Online", "cloud", "Gezgin'de görünür ama yer kaplamaz; açınca iner."],
+  ["on", "Lokal", "monitor", "Bu bilgisayarda da durur, internet olmadan açılır."],
+];
 const picked = new Set(); // "account|file name" selected; a setting on one goes to all
 let pickAnchor = null;     // last plainly clicked file, the start of a Shift range
 const isFileRule = (k, p) => !p.includes("/") && (folders[k] || []).some(([n, , d]) => n === p && !d);
 
 function folderRows(k, modes) {
-  const seg = (p, m) => `<span class="seg">${MODES.map(([v, l]) => `<button class="${m === v ? "on" : ""}" data-act="mode" data-p="${esc(p)}" data-v="${v}">${t(l)}</button>`).join("")}</span>`;
+  const seg = (p, m) => `<span class="seg">${MODES.map(([v, l, i, d]) => `<button class="${m === v ? "on" : ""}" data-act="mode" data-p="${esc(p)}" data-v="${v}" aria-label="${t(l)}" data-tip="<b>${t(l)}</b>${esc(t(d))}">${ic(i)}</button>`).join("")}</span>`;
   const arrow = (p, has) => {
     const open = expanded.has(k + "|" + p);
     return has ? `<button class="tw ${open ? "open" : ""}" data-act="expand" data-p="${esc(p)}" aria-label="${t(open ? "Daralt" : "Genişlet")}" aria-expanded="${open}">${ic("chevR")}</button>` : '<span class="tw"></span>';

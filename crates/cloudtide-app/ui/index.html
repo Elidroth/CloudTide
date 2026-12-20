@@ -9,15 +9,18 @@
   <div class="layout">
     <aside class="side">
       <div id="side-pill"></div>
-      <div class="brand"><img src="icon.png" alt=""><span class="lbl">CloudTide</span></div>
+      <div class="brand" data-tauri-drag-region><img src="icon.png" alt=""><span class="lbl">CloudTide</span></div>
       <button class="nav" data-view="overview"></button>
-      <button class="nav" data-view="settings"></button>
       <div class="side-label">HESAPLAR</div>
       <div id="accounts"></div>
       <button class="nav" id="add-account"></button>
+      <button class="nav side-bottom" data-view="settings"></button>
       <button class="nav side-toggle" id="side-toggle"></button>
     </aside>
     <main id="main"></main>
+    <div class="winbar" data-tauri-drag-region>
+      <button data-win="minimize"></button><button data-win="maximize"></button><button data-win="close" class="close"></button>
+    </div>
   </div>
   <footer class="status">
     <span id="s-state"></span><span class="up" id="s-up"></span><span class="down" id="s-down"></span>
@@ -28,6 +31,7 @@
 
   <div class="overlay" id="overlay"><div class="dialog" id="dialog"></div></div>
   <div class="overlay" id="ask" style="z-index:11"><div class="dialog" id="ask-box" style="width:min(560px,92vw)"></div></div>
+  <div id="tip" role="tooltip"></div>
   <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
