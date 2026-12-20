@@ -81,15 +81,17 @@ function applyTheme() {
   $(".side-label").textContent = t("HESAPLAR");
 }
 
-async function save() {
+// redraw=false: the control already shows the new value, so redrawing the page would only make it flash.
+async function save(redraw = true) {
   try {
     await invoke("save_config", { cfg });
   } catch (e) {
     toast(e);
     cfg = await invoke("get_config"); // put the page back to what is stored
+    redraw = true;
   }
   applyTheme();
-  render();
+  if (redraw) render();
 }
 
 // ---------- sidebar ----------
@@ -846,7 +848,12 @@ document.addEventListener("change", (e) => {
   if (!el) return;
   const k = el.dataset.cfg;
   cfg[k] = el.type === "checkbox" ? el.checked : el.type === "number" || el.tagName === "SELECT" ? Math.max(0, parseInt(el.value || "0", 10)) : el.value;
-  save();
+  // Update in place the few controls that depend on these settings.
+  const min = $('[data-cfg="start_minimized"]');
+  if (min) min.disabled = !cfg.start_at_login;
+  document.querySelectorAll('[data-act="sch-preset"]').forEach((b) => (b.disabled = !cfg.schedule_on));
+  $(".week")?.classList.toggle("off", !cfg.schedule_on);
+  save(false);
 });
 
 // The tray menu changed a setting (speed limit): show it.
