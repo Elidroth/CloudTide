@@ -209,7 +209,8 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.win === "maximize") win.toggleMaximize();
   else win.close(); // the app turns this into "hide to tray"
 });
-window.addEventListener("resize", () => winButtons());
+// Bottom tabs (Ayarlar) move when the window is resized: keep the highlight on them.
+window.addEventListener("resize", () => { winButtons(); pillAt = null; movePill(); });
 
 // One tooltip for every [data-tip], shown after a short rest of the mouse.
 let tipTimer = null;
