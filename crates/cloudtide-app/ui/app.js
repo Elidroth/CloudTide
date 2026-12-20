@@ -320,7 +320,8 @@ function effMode(modes, p) {
 }
 
 const MODES = [["off", "Kapalı"], ["ondemand", "Online"], ["on", "Lokal"]]; // labels go through t()
-const picked = new Set(); // "account|file name" ticked for a bulk change
+const picked = new Set(); // "account|file name" selected; a setting on one goes to all
+let pickAnchor = null;     // last plainly clicked file, the start of a Shift range
 const isFileRule = (k, p) => !p.includes("/") && (folders[k] || []).some(([n, , d]) => n === p && !d);
 
 function folderRows(k, modes) {
@@ -349,12 +350,11 @@ function folderRows(k, modes) {
   let out = `<div class="row">${arrow("", files.length > 0)}<span class="name ${rootMode === "on" ? "on-mark" : ""}">${icon(rootMode, false)}${t("Kök klasördeki dosyalar")} <span class="note">(${files.length})</span>${own ? `<span class="tag">${t("{n} ayrı ayarlı", { n: own })}</span>` : ""}</span>${seg("", rootMode)}</div>`;
   if (expanded.has(k + "|") && files.length) {
     const ticked = files.filter(([n]) => picked.has(k + "|" + n)).length;
-    out += `<div class="row bulk" style="padding-left:32px"><label class="chk"><input type="checkbox" data-pick-all="${k}" ${ticked === files.length ? "checked" : ""}>${t("Tümünü seç")}</label>
-      <span class="note">${ticked ? t("{n} dosya seçili", { n: ticked }) : ""}</span>
-      <span class="seg ${ticked ? "" : "dim"}">${MODES.map(([v, l]) => `<button data-act="bulk" data-v="${v}" ${ticked ? "" : "disabled"}>${t(l)}</button>`).join("")}</span></div>`;
+    out += `<div class="row bulk" style="padding-left:32px"><span class="note">${ticked ? t("{n} dosya seçili", { n: ticked }) + " · " : ""}${t("Shift ile aralık, Ctrl ile tek tek seçin; seçili bir dosyanın ayarını değiştirmek hepsini değiştirir.")}</span>
+      <button class="btn" data-act="pick-all">${t(ticked === files.length ? "Seçimi temizle" : "Tümünü seç")}</button></div>`;
     out += files.map(([n]) => {
       const m = modes[n] || rootMode;
-      return `<div class="row" style="padding-left:32px"><label class="chk name ${m === "on" ? "on-mark" : ""}"><input type="checkbox" data-pick="${esc(k + "|" + n)}" ${picked.has(k + "|" + n) ? "checked" : ""}>${icon(m, false)}${esc(n)}</label>${seg(n, m)}</div>`;
+      return `<div class="row file ${picked.has(k + "|" + n) ? "sel" : ""}" data-file="${esc(n)}" style="padding-left:32px"><span class="name ${m === "on" ? "on-mark" : ""}">${icon(m, false)}${esc(n)}</span>${seg(n, m)}</div>`;
     }).join("");
   }
   return out + all.filter((c) => c[2]).map(([n, h]) => row(n, n, h, 0)).join("");
@@ -719,6 +719,7 @@ const ACT = {
     const modes = $("#overlay").classList.contains("show") ? W.modes : cfg[k].folders;
     // Root files: the "all root files" setting clears each file's own one.
     if (p === "") for (const [n, , d] of folders[k] || []) if (!d) delete modes[n];
+    if (isFileRule(k, p) && picked.has(k + "|" + p)) return ACT.bulk(el); // the whole selection
     if (isFileRule(k, p)) {
       if ((modes[""] || "off") === v) delete modes[p]; else modes[p] = v;
       return modes === W.modes ? rerenderFolders() : save();
@@ -736,8 +737,13 @@ const ACT = {
       if (a !== k) continue;
       if ((modes[""] || "off") === el.dataset.v) delete modes[n]; else modes[n] = el.dataset.v;
     }
-    picked.clear();
     if (modes === W.modes) rerenderFolders(); else save();
+  },
+  "pick-all": () => {
+    const k = curAcct(), names = (folders[k] || []).filter((c) => !c[2]).map(([n]) => k + "|" + n);
+    const all = names.every((id) => picked.has(id));
+    names.forEach((id) => (all ? picked.delete(id) : picked.add(id)));
+    rerenderFolders();
   },
   expand: (el) => {
     const k = curAcct(), key = k + "|" + el.dataset.p;
@@ -797,18 +803,32 @@ document.addEventListener("click", (e) => {
   const nav = e.target.closest("[data-view]");
   if (nav) { view = nav.dataset.view; render(); if (isAcct(view) || view === "overview") loadQuota(); return; }
   if (e.target.closest("#add-account")) return ACT.wizard();
+  const file = e.target.closest("[data-file]");
+  if (file && !e.target.closest("button")) return pickFile(file.dataset.file, e);
   const el = e.target.closest("[data-act]");
   if (el && !el.disabled) ACT[el.dataset.act]?.(el);
 });
 
-document.addEventListener("change", (e) => {
-  const one = e.target.closest("[data-pick]"), all = e.target.closest("[data-pick-all]");
-  if (one) { one.checked ? picked.add(one.dataset.pick) : picked.delete(one.dataset.pick); return rerenderFolders(); }
-  if (all) {
-    const k = all.dataset.pickAll;
-    for (const [n, , d] of folders[k] || []) if (!d) all.checked ? picked.add(k + "|" + n) : picked.delete(k + "|" + n);
-    return rerenderFolders();
+// Explorer-style selection of the root files: click, Ctrl+click, Shift+click.
+function pickFile(n, e) {
+  const k = curAcct(), names = (folders[k] || []).filter((c) => !c[2]).map(([f]) => f), id = k + "|" + n;
+  if (e.shiftKey && pickAnchor !== null && names.includes(pickAnchor)) {
+    const [a, b] = [names.indexOf(pickAnchor), names.indexOf(n)].sort((x, y) => x - y);
+    if (!e.ctrlKey) picked.clear();
+    names.slice(a, b + 1).forEach((f) => picked.add(k + "|" + f));
+  } else if (e.ctrlKey) {
+    picked.has(id) ? picked.delete(id) : picked.add(id);
+    pickAnchor = n;
+  } else {
+    const only = picked.size === 1 && picked.has(id);
+    picked.clear();
+    if (!only) picked.add(id);
+    pickAnchor = n;
   }
+  rerenderFolders();
+}
+
+document.addEventListener("change", (e) => {
   if (e.target.matches("[data-lang]")) { cfg.lang = e.target.value; return save(); }
   const lim = e.target.closest("[data-limit], [data-limit-manual]");
   if (lim) {
