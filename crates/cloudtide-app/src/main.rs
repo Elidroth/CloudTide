@@ -485,9 +485,17 @@ fn open_folder(path: String) -> R<()> {
 }
 
 /// Opens the developer's support page; the address is fixed here, never taken from the page.
+/// The support dialog's links; fixed here so the page cannot open other addresses.
 #[tauri::command]
-fn open_support() -> R<()> {
-    onedrive::open_in_browser("https://buymeacoffee.com/shindorei").map_err(err)
+fn open_support(link: String) -> R<()> {
+    const REPO: &str = "https://github.com/Elidroth/CloudTide";
+    let url = match link.as_str() {
+        "coffee" => "https://buymeacoffee.com/shindorei".to_string(),
+        "star" => REPO.to_string(),
+        "bug" | "feature" | "question" => format!("{REPO}/issues/new?template={link}.yml"),
+        _ => return Err("bilinmeyen bağlantı".into()),
+    };
+    onedrive::open_in_browser(&url).map_err(err)
 }
 
 /// The OneDrive accounts: config key, sign-in kind, display name.

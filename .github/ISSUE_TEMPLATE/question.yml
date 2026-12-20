@@ -1,0 +1,10 @@
+name: Soru sor / Ask a question
+description: CloudTide'ın kullanımıyla ilgili bir sorunuz mu var? / A question about using CloudTide?
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Sorunuz / Your question
+    validations:
+      required: true

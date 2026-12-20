@@ -66,6 +66,10 @@ const ICON = {
   maximize: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
   restore: '<rect x="5" y="8" width="11" height="11" rx="1.5"/><path d="M8 8V5h11v11h-3"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  bug: '<rect x="8" y="8" width="8" height="12" rx="4"/><path d="M9 8a3 3 0 0 1 6 0M4 12h4M16 12h4M5 7l3 2M19 7l-3 2M5 18l3-2M19 18l-3-2M12 12v8"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>',
   coffee: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3c-.6 1 .6 2 0 3M12 3c-.6 1 .6 2 0 3"/><path d="M3 21h14"/>',
   heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
   apple: '<path d="M16 3c-1.5.2-3 1.4-3 3 1.5 0 3-1.2 3-3z"/><path d="M12.5 8c-1-.5-2.5-1-4-.5C6 8.3 5 11 5.5 14c.5 3 2.5 6 4 6 1 0 1.5-.5 2.5-.5s1.5.5 2.5.5c1.5 0 3.5-3 4-6-2-.8-2.5-4-.5-5.5-1-1.2-2.5-1.5-3.5-1z"/>',
@@ -787,9 +791,19 @@ function openSupport() {
     <div class="body coffee">${ic("coffee").replace('class="i"', 'class="i big"')}
       <p>${t("CloudTide'ı boş zamanlarımda, eşitlemeyi istediğim an durdurabilmek için geliştiriyorum. Reklam yok, abonelik yok, verilerinizi kimseyle paylaşmıyor.")}</p>
       <p>${t("İşinize yaradıysa bir kahve ısmarlayarak destek olabilirsiniz. Her destek yeni özelliklere ve daha fazla bulut hizmetine zaman ayırmamı sağlıyor.")}</p>
+      <p>${t("Kahve şart değil: GitHub'da projeye bir yıldız vermeniz de daha çok kişiye ulaşmasını sağlar.")}</p>
+      <div class="sup-links">
+        <button class="btn" data-act="support-open" data-link="star">${ic("star")} ${t("GitHub'da yıldız ver")}</button>
+      </div>
+      <p class="note">${t("Bir hata mı buldunuz, bir fikriniz ya da sorunuz mu var? GitHub'a yazın:")}</p>
+      <div class="sup-links">
+        <button class="btn" data-act="support-open" data-link="bug">${ic("bug")} ${t("Hata bildir")}</button>
+        <button class="btn" data-act="support-open" data-link="feature">${ic("bulb")} ${t("İstek / öneri")}</button>
+        <button class="btn" data-act="support-open" data-link="question">${ic("question")} ${t("Soru sor")}</button>
+      </div>
       <p class="note">${t("Teşekkürler, iyi ki varsınız!")}</p></div>
     <div class="foot"><button class="btn" data-act="close-dialog">${t("Belki sonra")}</button>
-      <button class="btn primary" data-act="support-open">${ic("coffee")} ${t("Bir kahve ısmarla")}</button></div>`);
+      <button class="btn primary" data-act="support-open" data-link="coffee">${ic("coffee")} ${t("Bir kahve ısmarla")}</button></div>`);
 }
 
 function openDialog(html) { $("#dialog").innerHTML = html; $("#overlay").classList.add("show"); }
@@ -956,7 +970,7 @@ const ACT = {
   "change-local": async () => { const p = await invoke("pick_folder"); if (p) { cfg[view].local = p; save(); } },
   copy: (el) => navigator.clipboard.writeText(el.dataset.v),
   "close-dialog": () => closeDialog(),
-  "support-open": () => { invoke("open_support").catch((e) => toast(String(e))); closeDialog(); },
+  "support-open": (el) => { invoke("open_support", { link: el.dataset.link }).catch((e) => toast(String(e))); closeDialog(); },
   wizard: (el) => openWizard(cfg.setup_done ? 1 : 0, el?.dataset.acct),
   "w-acct": (el) => { pickWizardAccount(el.dataset.v); renderWizard(); },
   "w-root": async () => { const p = await invoke("pick_folder"); if (p) { W.root = p; if (!W.localTouched) W.local = p + "\\" + ACCOUNTS[W.acct]; renderWizard(); } },

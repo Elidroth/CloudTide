@@ -1,0 +1,36 @@
+name: Hata bildir / Bug report
+description: CloudTide beklendiği gibi çalışmıyor. / Something in CloudTide doesn't work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Ne oldu? / What happened?
+      description: Ne yaptınız, ne bekliyordunuz, ne oldu? / What did you do, what did you expect, what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Nasıl tekrarlanır? / Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+  - type: dropdown
+    id: account
+    attributes:
+      label: Hesap / Account
+      multiple: true
+      options: [OneDrive, OneDrive İş / Work, iCloud Drive, Hepsi / All]
+  - type: input
+    id: version
+    attributes:
+      label: Sürüm / Version
+      description: Ayarlar → Güncellemeler / Settings → Updates
+      placeholder: "0.1b · 20.12.2026 23:37"
+  - type: textarea
+    id: log
+    attributes:
+      label: Etkinlik günlüğü / Activity log
+      description: Ana ekrandaki Etkinlik bölümünden ilgili satırlar. Kişisel dosya adlarını silebilirsiniz. / Relevant lines from Activity on the Home screen; feel free to remove personal file names.
+      render: text
