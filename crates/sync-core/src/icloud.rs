@@ -688,17 +688,17 @@ impl Client {
     }
 
     /// Folders directly inside `path`, with whether each holds anything.
-    pub async fn folders(&self, path: &str) -> Result<Vec<(String, bool)>> {
+    /// The children of `path`: (name, has children, is a folder).
+    pub async fn folders(&self, path: &str) -> Result<Vec<(String, bool, bool)>> {
         let id = self.resolve(path).await?;
         let folder = self.folders_of(&[id]).await?.pop().context("klasör yok")?;
-        let mut out: Vec<(String, bool)> = folder
+        let mut out: Vec<(String, bool, bool)> = folder
             .items
             .unwrap_or_default()
             .into_iter()
-            .filter(Item::dir)
-            .map(|it| (it.full_name(), it.direct_children_count.is_none_or(|n| n > 0)))
+            .map(|it| (it.full_name(), it.dir() && it.direct_children_count.is_none_or(|n| n > 0), it.dir()))
             .collect();
-        out.sort_by_key(|(n, _)| n.to_lowercase());
+        out.sort_by_key(|(n, ..)| n.to_lowercase());
         Ok(out)
     }
 

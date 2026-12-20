@@ -72,12 +72,13 @@ struct Config {
     schedule_on: bool,
     /// One entry per day, Monday first; bit h set = syncing allowed in hour h.
     schedule: Vec<u32>,
-    download_blocked: bool,
     start_at_login: bool,
     /// Started with Windows: stay in the tray instead of opening the window.
     start_minimized: bool,
-    /// The user's own Azure app registration for OneDrive sign-in.
-    microsoft_client_id: String,
+    /// Side menu icon size: "large" or "small".
+    side_icons: String,
+    /// Interface language: en, tr, de, fr, it or pt.
+    lang: String,
     onedrive: Account,
     onedrive_business: Account,
     icloud: Account,
@@ -97,10 +98,10 @@ impl Default for Config {
             down_unit: "mb".into(),
             schedule_on: false,
             schedule: vec![ALL_DAY; 7],
-            download_blocked: false,
             start_at_login: false, // opt-in: enabling registers this exe in the Run key
             start_minimized: true,
-            microsoft_client_id: String::new(),
+            side_icons: "large".into(),
+            lang: "en".into(),
             onedrive: Account::default(),
             onedrive_business: Account::default(),
             icloud: Account::default(),
@@ -200,6 +201,12 @@ fn save_config(app: AppHandle, s: State<AppState>, cfg: Config) -> R<()> {
     if [&cfg.up_unit, &cfg.down_unit].into_iter().chain(units).any(|u| !matches!(u.as_str(), "kb" | "mb" | "")) {
         return Err("Hız birimi KB veya MB olmalı".into());
     }
+    if !matches!(cfg.side_icons.as_str(), "large" | "small") {
+        return Err("Bilinmeyen simge boyutu".into());
+    }
+    if !LANGS.contains(&cfg.lang.as_str()) {
+        return Err("Bilinmeyen dil".into());
+    }
     if !matches!(cfg.theme.as_str(), "fusion" | "light" | "black") {
         return Err("Bilinmeyen tema".into());
     }
@@ -211,7 +218,6 @@ fn save_config(app: AppHandle, s: State<AppState>, cfg: Config) -> R<()> {
     }
     s.write(&cfg)?;
     s.apply_limits(&cfg);
-    onedrive::set_client_id(&cfg.microsoft_client_id);
     *s.cfg.lock().unwrap() = cfg;
     Ok(())
 }
@@ -236,9 +242,42 @@ fn resume_all(s: State<AppState>) {
 /// Tray "Hız sınırı" choices in MB/sn, for both directions; 0 = no limit.
 const TRAY_LIMITS: [u64; 7] = [0, 1, 2, 5, 10, 20, 50];
 
+const LANGS: [&str; 6] = ["en", "tr", "de", "fr", "it", "pt"];
+
+/// Tray texts, one column per entry of LANGS.
+const TRAY_TEXT: [[&str; 6]; 9] = [
+    ["Open CloudTide", "CloudTide'i aç", "CloudTide öffnen", "Ouvrir CloudTide", "Apri CloudTide", "Abrir CloudTide"],
+    ["Pause", "Duraklat", "Pausieren", "Pause", "Pausa", "Pausar"],
+    ["Resume", "Sürdür", "Fortsetzen", "Reprendre", "Riprendi", "Retomar"],
+    ["Sync now", "Şimdi eşitle", "Jetzt synchronisieren", "Synchroniser", "Sincronizza ora", "Sincronizar agora"],
+    ["Speed limit (upload and download)", "Hız sınırı (gönderme ve alma)", "Geschwindigkeitslimit (Upload und Download)", "Limite de vitesse (envoi et réception)", "Limite di velocità (invio e ricezione)", "Limite de velocidade (envio e receção)"],
+    ["Unlimited", "Sınırsız", "Unbegrenzt", "Illimité", "Illimitato", "Ilimitado"],
+    ["Quit", "Çıkış", "Beenden", "Quitter", "Esci", "Sair"],
+    ["Paused", "Duraklatıldı", "Pausiert", "En pause", "In pausa", "Em pausa"],
+    ["Outside sync hours", "Eşitleme saatleri dışında", "Außerhalb der Synchronisierungszeiten", "Hors des heures de synchronisation", "Fuori orario", "Fora do horário"],
+];
+const T_OPEN: usize = 0;
+const T_PAUSE: usize = 1;
+const T_RESUME: usize = 2;
+const T_SYNC: usize = 3;
+const T_LIMIT: usize = 4;
+const T_UNLIMITED: usize = 5;
+const T_QUIT: usize = 6;
+const T_PAUSED: usize = 7;
+const T_SCHEDULE: usize = 8;
+const T_SYNCED: [&str; 6] = ["Everything is in sync", "Her şey eşitlendi", "Alles ist synchron", "Tout est synchronisé", "Tutto sincronizzato", "Tudo sincronizado"];
+
+fn tray_text(lang: &str, row: usize) -> &'static str {
+    TRAY_TEXT[row][LANGS.iter().position(|l| *l == lang).unwrap_or(0)]
+}
+
 /// Tray menu items whose text or tick follows the app's state.
 struct Tray {
+    open: MenuItem<Wry>,
     pause: MenuItem<Wry>,
+    sync: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+    limit_menu: Submenu<Wry>,
     limits: Vec<CheckMenuItem<Wry>>,
 }
 
@@ -279,7 +318,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
-    app.manage(Tray { pause, limits });
+    app.manage(Tray { open, pause, sync, quit, limit_menu, limits });
     Ok(())
 }
 
@@ -309,18 +348,27 @@ fn tray_action(app: &AppHandle, id: &str) {
 /// Keeps the tray's pause text, limit ticks and tooltip in step.
 fn update_tray(app: &AppHandle, state: &str, busy: &str) {
     let (Some(t), Some(icon)) = (app.try_state::<Tray>(), app.tray_by_id("main")) else { return };
-    let _ = t.pause.set_text(if state == "running" { "Duraklat" } else { "Sürdür" });
-    let (up, down) = {
+    let (up, down, lang) = {
         let c = app.state::<AppState>().cfg.lock().unwrap().clone();
-        (c.up_kbps, c.down_kbps)
+        (c.up_kbps, c.down_kbps, c.lang)
     };
+    let tx = |row| tray_text(&lang, row);
+    let _ = t.pause.set_text(tx(if state == "running" { T_PAUSE } else { T_RESUME }));
+    let _ = t.open.set_text(tx(T_OPEN));
+    let _ = t.sync.set_text(tx(T_SYNC));
+    let _ = t.quit.set_text(tx(T_QUIT));
+    let _ = t.limit_menu.set_text(tx(T_LIMIT));
+    if let Some(first) = t.limits.first() {
+        let _ = first.set_text(tx(T_UNLIMITED));
+    }
     for (item, mb) in t.limits.iter().zip(TRAY_LIMITS) {
         let _ = item.set_checked(up == mb * 1024 && down == mb * 1024);
     }
+    // shortcut: the busy line comes from the engine in Turkish, translate it when the engine speaks other languages.
     let what = match state {
-        "paused" => "Duraklatıldı",
-        "schedule" => "Eşitleme saatleri dışında",
-        _ if busy.is_empty() => "Her şey eşitlendi",
+        "paused" => tx(T_PAUSED),
+        "schedule" => tx(T_SCHEDULE),
+        _ if busy.is_empty() => T_SYNCED[LANGS.iter().position(|l| *l == lang).unwrap_or(0)],
         _ => busy,
     };
     let _ = icon.set_tooltip(Some(format!("CloudTide · {}", what.chars().take(100).collect::<String>())));
@@ -442,7 +490,7 @@ async fn token(account: &str) -> R<String> {
 }
 
 #[tauri::command]
-async fn onedrive_folders(s: State<'_, AppState>, account: String, path: String) -> R<Vec<(String, bool)>> {
+async fn onedrive_folders(s: State<'_, AppState>, account: String, path: String) -> R<Vec<(String, bool, bool)>> {
     if account == "icloud" {
         return icloud_client(&s)?.folders(&path).await.map_err(|e| format!("{e:#}"));
     }
@@ -462,16 +510,6 @@ fn sync_now(s: State<AppState>) {
     s.wake.notify_one();
 }
 
-#[tauri::command]
-fn full_resync(s: State<AppState>, account: String) -> R<()> {
-    if account != "icloud" {
-        kind(&account)?;
-    }
-    sync_core::sync::forget_remote(&state_db(&account)?).map_err(err)?;
-    s.log("Tam yeniden eşitleme istendi");
-    s.wake.notify_one();
-    Ok(())
-}
 
 fn state_db(account: &str) -> R<PathBuf> {
     let base = std::env::var("LOCALAPPDATA").map_err(err)?;
@@ -695,7 +733,6 @@ fn main() {
                 icloud: Mutex::default(),
             };
             state.apply_limits(&cfg);
-            onedrive::set_client_id(&cfg.microsoft_client_id);
             state.log("CloudTide başlatıldı");
             app.manage(state);
             tauri::async_runtime::spawn(ticker(app.handle().clone()));
@@ -721,7 +758,6 @@ fn main() {
             onedrive_folders,
             onedrive_quota,
             sync_now,
-            full_resync,
         ])
         .run(tauri::generate_context!())
         .expect("CloudTide could not start");

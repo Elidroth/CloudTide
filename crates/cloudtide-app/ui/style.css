@@ -46,28 +46,36 @@ body.side-mini .layout { grid-template-columns: 58px 1fr; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* Sidebar */
-.side { background: var(--side); display: flex; flex-direction: column; padding: 14px 8px; gap: 1px; overflow-y: auto; border-right: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 700; padding: 0 8px 14px; }
-.brand img { width: 26px; height: 26px; }
-.nav { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 5px; background: none; cursor: pointer; text-align: left; position: relative; color: var(--text); }
-.nav:hover { background: var(--hover); }
-.nav.on { background: var(--sel); color: var(--sel-text); }
-.nav.on::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--orange); }
+.side { background: var(--side); display: flex; flex-direction: column; padding: 14px 0 10px 8px; gap: 1px; overflow: hidden auto; position: relative; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 700; padding: 0 8px 14px; white-space: nowrap; }
+.brand img { width: 26px; height: 26px; flex: none; }
+.nav { display: flex; align-items: center; gap: 10px; margin-right: 8px; padding: 7px 10px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: left; position: relative; z-index: 1; color: var(--muted); white-space: nowrap; transition: color .2s, background-color .2s; }
+.nav:hover:not(.on) { background: var(--hover); color: var(--text); }
+.nav.on { color: var(--text); margin-right: 0; padding-right: 18px; }
 .nav .i { color: var(--accent); }
-.nav.on .i { color: inherit; }
+/* The selected tab is one piece with the page: same colour, joined by
+   inward-curved corners, and it slides to the tab you pick. */
+#side-pill { position: absolute; left: 8px; right: 0; top: 0; height: 0; background: var(--bg); border-radius: 9px 0 0 9px; z-index: 0; pointer-events: none; opacity: 0; transition: top .28s cubic-bezier(.3,.7,.2,1), height .28s cubic-bezier(.3,.7,.2,1), opacity .2s; }
+#side-pill.show { opacity: 1; }
+#side-pill::before, #side-pill::after { content: ""; position: absolute; right: 0; width: 12px; height: 12px; }
+#side-pill::before { top: -12px; background: radial-gradient(circle at 0 0, transparent 11.5px, var(--bg) 12px); }
+#side-pill::after { bottom: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, var(--bg) 12px); }
+#side-pill.still { transition: none; }
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } }
+main.enter > * { animation: enter .26s ease-out both; }
+main.enter > *:nth-child(2) { animation-delay: .02s; } main.enter > *:nth-child(3) { animation-delay: .04s; } main.enter > *:nth-child(n+4) { animation-delay: .06s; }
+@media (prefers-reduced-motion: reduce) { #side-pill { transition: none; } main.enter > * { animation: none; } }
+/* Large side icons (Ayarlar → Görünüm). */
+body.icons-large .side svg.i { width: 20px; height: 20px; }
+body.icons-large .side .nav { padding-top: 9px; padding-bottom: 9px; gap: 12px; }
+body.icons-large .brand img { width: 30px; height: 30px; }
+body.icons-large .mini { margin-left: 32px !important; }
 .nav:focus-visible, .btn:focus-visible, .seg button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .nav:focus:not(:focus-visible) { outline: none; }
-.cid { width: 290px; font-family: Consolas, monospace; }
-.side-toggle { margin-left: auto; display: inline-flex; padding: 4px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
-.side-toggle:hover { background: var(--hover); color: var(--text); }
-/* Narrow side menu: icons only; the names show as tooltips. */
-body.side-mini .side { padding: 14px 6px; overflow-x: hidden; }
-body.side-mini .side .lbl, body.side-mini .side .mini, body.side-mini .brand img { display: none; }
-body.side-mini .brand { justify-content: center; padding: 0 0 14px; }
-body.side-mini .side-toggle { margin: 0; }
-body.side-mini .nav { justify-content: center; padding: 9px 0; }
-body.side-mini .acct .name { justify-content: center; }
-body.side-mini .side-label { height: 1px; padding: 0; margin: 12px 8px; background: var(--line); font-size: 0; }
+.side-toggle { margin-top: auto; }
+/* Narrow side menu: icons only, nothing moves; the names show as tooltips. */
+body.side-mini .side .lbl, body.side-mini .side .mini { display: none; }
+body.side-mini .side-label { height: 1px; padding: 0; margin: 12px 16px 12px 8px; background: var(--line); font-size: 0; }
 body.side-mini .busy-mark { position: absolute; top: 3px; right: 6px; margin: 0; transform: scale(.75); }
 .side-label { font-size: 10.5px; letter-spacing: .08em; color: var(--muted); padding: 16px 10px 6px; }
 .acct { display: block; }
@@ -154,6 +162,10 @@ select option { background: var(--card); color: var(--text); }
 .tw svg { width: 14px; height: 14px; transition: transform .15s; pointer-events: none; }
 .tw.open svg { transform: rotate(90deg); }
 .tw:focus-visible { outline: 1px solid var(--focus); }
+.chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.chk input { accent-color: var(--accent); margin: 0; }
+.folders .row.bulk { background: var(--seg); }
+.seg.dim { opacity: .45; }
 .tag { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; margin-left: 4px; }
 .folders .on-mark .i { color: var(--orange); }
 

@@ -35,6 +35,8 @@ const ICON = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+  fileOn: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 14l2 2 4-4"/>',
   folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
   chevR: '<path d="M9 6l6 6-6 6"/>',
   folderOn: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M9 13l2 2 4-4"/>',
@@ -58,10 +60,10 @@ function fmtBytes(n) {
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-  return n.toLocaleString("tr-TR", { maximumFractionDigits: i ? 1 : 0 }) + " " + u[i];
+  return n.toLocaleString(LOCALE[lang()], { maximumFractionDigits: i ? 1 : 0 }) + " " + u[i];
 }
-const fmtSpeed = (n) => fmtBytes(n) + "/sn";
-const limitText = (k) => (k > 0 ? fmtSpeed(k * 1024) : "sınırsız");
+const fmtSpeed = (n) => fmtBytes(n) + t("/sn");
+const limitText = (k) => (k > 0 ? fmtSpeed(k * 1024) : t("sınırsız"));
 const STATE_TEXT = { running: "Eşitleme açık", paused: "Duraklatıldı", schedule: "Eşitleme saatleri dışında" };
 
 function toast(msg) {
@@ -73,6 +75,9 @@ function toast(msg) {
 
 function applyTheme() {
   document.documentElement.dataset.theme = cfg.theme;
+  document.body.classList.toggle("icons-large", cfg.side_icons !== "small");
+  document.documentElement.lang = lang();
+  $(".side-label").textContent = t("HESAPLAR");
 }
 
 async function save() {
@@ -88,43 +93,58 @@ async function save() {
 
 // ---------- sidebar ----------
 function renderSide() {
-  const label = { overview: [ic("home"), "Genel Bakış"], settings: [ic("gear"), "Ayarlar"] };
+  const label = { overview: [ic("home"), t("Genel Bakış")], settings: [ic("gear"), t("Ayarlar")] };
   document.querySelectorAll(".side > .nav[data-view]").forEach((b) => {
     const [icon, text] = label[b.dataset.view];
     b.innerHTML = `${icon}<span class="lbl">${text}</span>`;
     b.title = text;
     b.classList.toggle("on", view === b.dataset.view);
   });
-  $("#accounts").innerHTML = Object.entries(ACCOUNTS).map(([k, name]) => {
-    const on = cfg[k].connected, q = quota[k];
+  $("#accounts").innerHTML = Object.entries(ACCOUNTS).map(([k, tr]) => {
+    const name = t(tr), on = cfg[k].connected, q = quota[k];
     return `<button class="nav acct ${view === k ? "on" : ""}" data-view="${k}" title="${name}">
       <span class="name"><span class="aico ${on ? "on" : ""}">${ic(ACCOUNT_ICON[k])}</span><span class="lbl">${name}</span><span class="busy-mark" data-acct="${k}">${ic("sync")}</span></span>
-      <span class="mini">${on && q ? `<span class="bar"><i style="width:${(q[0] / q[1]) * 100}%"></i></span>${fmtBytes(q[0])} / ${fmtBytes(q[1])}` : on ? "bağlı" : "bağlı değil"}</span>
+      <span class="mini">${on && q ? `<span class="bar"><i style="width:${(q[0] / q[1]) * 100}%"></i></span>${fmtBytes(q[0])} / ${fmtBytes(q[1])}` : on ? t("bağlı") : t("bağlı değil")}</span>
     </button>`;
   }).join("");
-  $("#add-account").innerHTML = ic("plus") + '<span class="lbl">Hesap ekle</span>';
-  $("#add-account").title = "Hesap ekle";
-  $("#side-toggle").innerHTML = ic("panel");
-  $("#side-toggle").title = document.body.classList.contains("side-mini") ? "Menüyü genişlet" : "Menüyü daralt";
+  $("#add-account").innerHTML = ic("plus") + `<span class="lbl">${t("Hesap ekle")}</span>`;
+  $("#add-account").title = t("Hesap ekle");
+  const mini = document.body.classList.contains("side-mini");
+  $("#side-toggle").innerHTML = ic("panel") + `<span class="lbl">${t(mini ? "Menüyü genişlet" : "Menüyü daralt")}</span>`;
+  $("#side-toggle").title = t(mini ? "Menüyü genişlet" : "Menüyü daralt");
+  movePill();
+}
+
+// The page-coloured piece behind the selected tab; it slides between tabs.
+let pillAt = null;
+function movePill() {
+  const pill = $("#side-pill"), b = $(".side .nav.on");
+  if (!b) return pill.classList.remove("show");
+  pill.classList.toggle("still", pillAt === null); // first time: appear in place
+  pill.style.top = b.offsetTop + "px";
+  pill.style.height = b.offsetHeight + "px";
+  pill.classList.add("show");
+  pillAt = view;
+  requestAnimationFrame(() => pill.classList.remove("still"));
 }
 
 // ---------- views ----------
 function acctCard(k) {
   const a = cfg[k], q = quota[k];
   const on = Object.values(a.folders).filter((m) => m !== "off").length;
-  return `<div class="card"><h2>${ic(ACCOUNT_ICON[k])}${ACCOUNTS[k]}<span class="busy-mark" data-acct="${k}">${ic("sync")}</span></h2>
+  return `<div class="card"><h2>${ic(ACCOUNT_ICON[k])}${t(ACCOUNTS[k])}<span class="busy-mark" data-acct="${k}">${ic("sync")}</span></h2>
     ${a.connected ? `<div class="d note">${esc(a.local)}</div>
-      ${q ? `<div class="bar big"><i style="width:${(q[0] / q[1]) * 100}%"></i></div><div class="note">${fmtBytes(q[0])} / ${fmtBytes(q[1])} kullanılıyor</div>` : ""}
-      <div class="note">${on} klasör eşitlemede</div>`
-    : `<div class="note">Bağlı değil.</div><button class="btn" data-act="wizard" data-acct="${k}">Hesap ekle</button>`}
+      ${q ? `<div class="bar big"><i style="width:${(q[0] / q[1]) * 100}%"></i></div><div class="note">${t("{used} / {total} kullanılıyor", { used: fmtBytes(q[0]), total: fmtBytes(q[1]) })}</div>` : ""}
+      <div class="note">${t("{n} klasör eşitlemede", { n: on })}</div>`
+    : `<div class="note">${t("Bağlı değil.")}</div><button class="btn" data-act="wizard" data-acct="${k}">${t("Hesap ekle")}</button>`}
   </div>`;
 }
 
 function overview() {
   return `
-    <h1>Genel Bakış</h1><div class="sub">Tüm hesapların eşitleme durumu</div>
+    <h1>${t("Genel Bakış")}</h1><div class="sub">${t("Tüm hesapların eşitleme durumu")}</div>
     ${statusCard()}
-    ${speedCard(`Sınır: ↑ ${limitText(cfg.up_kbps)} · ↓ ${limitText(cfg.down_kbps)}`)}
+    ${speedCard(t("Sınır: ↑ {up} · ↓ {down}", { up: limitText(cfg.up_kbps), down: limitText(cfg.down_kbps) }))}
     <div class="grid3">
       ${Object.keys(ACCOUNTS).map(acctCard).join("")}
     </div>
@@ -135,16 +155,16 @@ function statusCard() {
   return `<div class="card"><div class="row">
       <span class="st-icon" id="st-icon"></span>
       <div class="txt"><div class="t" id="st-title"></div><div class="d" id="st-desc"></div></div>
-      <div class="ctrl"><button class="btn" data-act="sync-now">${ic("sync")}Şimdi eşitle</button><button class="btn" id="st-btn" data-act="toggle-pause"></button></div>
+      <div class="ctrl"><button class="btn" data-act="sync-now">${ic("sync")}${t("Şimdi eşitle")}</button><button class="btn" id="st-btn" data-act="toggle-pause"></button></div>
     </div></div>`;
 }
 
 function speedCard(limits) {
   return `<div class="card">
-      <h2>${ic("speed")}Bağlantı hızı</h2>
+      <h2>${ic("speed")}${t("Bağlantı hızı")}</h2>
       <div class="legend">
-        <span><b style="background:var(--orange)"></b>Gönderme <span id="sp-up">0 B/sn</span></span>
-        <span><b style="background:var(--accent)"></b>Alma <span id="sp-down">0 B/sn</span></span>
+        <span><b style="background:var(--orange)"></b>${t("Gönderme")} <span id="sp-up">0 B/sn</span></span>
+        <span><b style="background:var(--accent)"></b>${t("Alma")} <span id="sp-down">0 B/sn</span></span>
         <span>${limits}</span>
       </div>
       <canvas id="graph"></canvas>
@@ -153,7 +173,7 @@ function speedCard(limits) {
 
 function activityCard() {
   return `<details class="card" id="act" ${actOpen ? "open" : ""}>
-      <summary>${ic("activity")}Etkinlik <span class="note" id="act-count"></span><svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <summary>${ic("activity")}${t("Etkinlik")} <span class="note" id="act-count"></span><svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary>
       <div class="log" id="log"></div>
     </details>`;
 }
@@ -168,8 +188,8 @@ async function loadLog() {
   $("#act-count").textContent = `(${log.length})`;
   if (!actOpen) return;
   box.innerHTML = log.length
-    ? log.map((l) => `<div class="row"><span class="time">${esc(l.time)}</span><span>${esc(l.text)}</span></div>`).join("")
-    : '<div class="empty">Henüz bir şey yok.</div>';
+    ? log.map((l) => `<div class="row"><span class="time">${esc(l.time)}</span><span>${esc(te(l.text))}</span></div>`).join("")
+    : `<div class="empty">${t("Henüz bir şey yok.")}</div>`;
 }
 document.addEventListener("toggle", (e) => {
   if (e.target.id !== "act") return;
@@ -179,39 +199,38 @@ document.addEventListener("toggle", (e) => {
 }, true);
 
 const sw = (key, off) => `<label class="switch"><input type="checkbox" data-cfg="${key}" ${cfg[key] ? "checked" : ""} ${off ? "disabled" : ""}><span></span></label>`;
-const row = (t, d, ctrl) => `<div class="row"><div class="txt"><div class="t">${t}</div><div class="d">${d}</div></div>${ctrl}</div>`;
+const row = (title, d, ctrl) => `<div class="row"><div class="txt"><div class="t">${title}</div><div class="d">${d}</div></div>${ctrl}</div>`;
 
 function settings() {
-  const opt = (v) => `<option value="${v}" ${cfg.interval_min === v ? "selected" : ""}>${v} dk</option>`;
-  const theme = (v, t) => `<button class="${cfg.theme === v ? "on" : ""}" data-act="theme" data-v="${v}">${t}</button>`;
-  return `<h1>Ayarlar</h1><div class="sub">Tüm hesaplar için eşitleme, hız, zamanlama ve görünüm.</div>
-    <div class="card"><h2>${ic("sync")}Eşitleme</h2>
-      ${row("Eşitleme aralığı", "CloudTide'in her hesapta değişiklikleri ne sıklıkla denetlediği.", `<select data-cfg="interval_min">${[5, 10, 15, 30, 60].map(opt).join("")}</select>`)}
-      ${row("Engellenen dosyaları indir", "Bulut sağlayıcıları virüslü olarak işaretledikleri dosyaları engelleyebilir. Yine de indirmek için açın ve bu dosyaları açmadan önce virüs taramasından geçirin.", sw("download_blocked"))}
-      ${row("Oturum açılınca başlat", "CloudTide, bu bilgisayarda oturum açtığınızda başlar; dosyalarınız eşitlenmiş kalır.", sw("start_at_login"))}
-      ${row("Simge durumunda başlat", "Windows ile başladığında pencere açılmaz; CloudTide tepside çalışır.", sw("start_minimized", !cfg.start_at_login))}
+  const opt = (v) => `<option value="${v}" ${cfg.interval_min === v ? "selected" : ""}>${t("{n} dk", { n: v })}</option>`;
+  const pick = (k, v, text, def = "large") => `<button class="${(cfg[k] || def) === v ? "on" : ""}" data-act="pick" data-k="${k}" data-v="${v}">${text}</button>`;
+  const theme = (v, text) => `<button class="${cfg.theme === v ? "on" : ""}" data-act="theme" data-v="${v}">${text}</button>`;
+  return `<h1>${t("Ayarlar")}</h1><div class="sub">${t("Tüm hesaplar için eşitleme, hız, zamanlama ve görünüm.")}</div>
+    <div class="card"><h2>${ic("sync")}${t("Eşitleme")}</h2>
+      ${row(t("Eşitleme aralığı"), t("CloudTide'in her hesapta değişiklikleri ne sıklıkla denetlediği."), `<select data-cfg="interval_min">${[5, 10, 15, 30, 60].map(opt).join("")}</select>`)}
+      ${row(t("Oturum açılınca başlat"), t("CloudTide, bu bilgisayarda oturum açtığınızda başlar; dosyalarınız eşitlenmiş kalır."), sw("start_at_login"))}
+      ${row(t("Simge durumunda başlat"), t("Windows ile başladığında pencere açılmaz; CloudTide tepside çalışır."), sw("start_minimized", !cfg.start_at_login))}
     </div>
-    <div class="card"><h2>${ic("speed")}Toplam hız sınırı</h2>
-      <div class="note">Tüm hesaplar birlikte. Her hesabın kendi sınırı, hesabın Ayarlar sekmesindedir.</div>
-      ${row("Gönderme sınırı", "Değişiklik süren aktarıma hemen uygulanır.", limitCtrl("up"))}
-      ${row("Alma sınırı", "İndirmeler için.", limitCtrl("down"))}
+    <div class="card"><h2>${ic("speed")}${t("Toplam hız sınırı")}</h2>
+      <div class="note">${t("Tüm hesaplar birlikte. Her hesabın kendi sınırı, hesabın Ayarlar sekmesindedir.")}</div>
+      ${row(t("Gönderme sınırı"), t("Değişiklik süren aktarıma hemen uygulanır."), limitCtrl("up"))}
+      ${row(t("Alma sınırı"), t("İndirmeler için."), limitCtrl("down"))}
     </div>
-    <div class="card"><h2>${ic("clock")}Zamanlama</h2>
-      ${row("Yalnızca belirli saatlerde eşitle", "Saat dışında aktarımlar duraklar, saat gelince kaldığı yerden sürer.", sw("schedule_on"))}
+    <div class="card"><h2>${ic("clock")}${t("Zamanlama")}</h2>
+      ${row(t("Yalnızca belirli saatlerde eşitle"), t("Saat dışında aktarımlar duraklar, saat gelince kaldığı yerden sürer."), sw("schedule_on"))}
       <div class="presets">
-        ${Object.keys(SCHEDULES).map((k) => `<button class="btn" data-act="sch-preset" data-v="${k}" ${cfg.schedule_on ? "" : "disabled"}>${k}</button>`).join("")}
+        ${Object.keys(SCHEDULES).map((k) => `<button class="btn" data-act="sch-preset" data-v="${k}" ${cfg.schedule_on ? "" : "disabled"}>${t(k)}</button>`).join("")}
         <span class="note" style="margin-left:auto;align-self:center">${weekSummary()}</span>
       </div>
       ${weekGrid()}
-      <div class="note" style="margin-top:6px">Dolu saatlerde eşitleme serbest. Sürükleyerek boyayın; gün veya saat başlığına tıklayınca tüm satır / sütun değişir. Turuncu çerçeve şu anki saat.</div>
+      <div class="note" style="margin-top:6px">${t("Dolu saatlerde eşitleme serbest. Sürükleyerek boyayın; gün veya saat başlığına tıklayınca tüm satır / sütun değişir. Turuncu çerçeve şu anki saat.")}</div>
     </div>
-    <div class="card"><h2>${ic("user")}Microsoft uygulama kaydı</h2>
-      ${row("Kendi uygulama kimliğiniz (isteğe bağlı)", "Boş bırakın: CloudTide kendi kaydını kullanır. Kendi Azure kaydınızı kullanmak isterseniz kimliğini buraya yazın (README).", `<input class="cid" data-cfg="microsoft_client_id" spellcheck="false" placeholder="Varsayılan" value="${esc(cfg.microsoft_client_id || "")}">`)}
+    <div class="card"><h2>${ic("palette")}${t("Görünüm")}</h2>
+      ${row(t("Dil"), t("Uygulamanın dili."), `<select data-lang>${LANGS.map(([v, n]) => `<option value="${v}" ${lang() === v ? "selected" : ""}>${n}</option>`).join("")}</select>`)}
+      ${row(t("Tema"), t("Dark Fusion varsayılan koyu temadır."), `<div class="seg">${theme("fusion", "Dark Fusion")}${theme("light", t("Açık"))}${theme("black", t("Siyah"))}</div>`)}
+      ${row(t("Menü simgeleri"), t("Sol menüdeki simgelerin boyutu."), `<div class="seg">${pick("side_icons", "large", t("Büyük"))}${pick("side_icons", "small", t("Küçük"))}</div>`)}
     </div>
-    <div class="card"><h2>${ic("palette")}Görünüm</h2>
-      ${row("Tema", "Dark Fusion varsayılan koyu temadır.", `<div class="seg">${theme("fusion", "Dark Fusion")}${theme("light", "Açık")}${theme("black", "Siyah")}</div>`)}
-    </div>
-    <div class="note">CloudTide 0.1.0 · Ayarlar: %APPDATA%\\CloudTide\\config.json</div>`;
+    <div class="note">CloudTide 0.1.0 · ${t("Ayar dosyası: {path}", { path: "%APPDATA%\\CloudTide\\config.json" })}</div>`;
 }
 
 // ---------- speed limit picker ----------
@@ -228,13 +247,13 @@ function limitCtrl(dir, k = "") {
   const opt = (v, t) => `<option value="${v}" ${sel === String(v) ? "selected" : ""}>${t}</option>`;
   const unitBtn = (v) => `<button class="${unit === v ? "on" : ""}" data-act="unit" data-dir="${dir}" data-acct="${k}" data-v="${v}">${v.toUpperCase()}</button>`;
   return `<div class="ctrl">
-    <select data-limit="${dir}" data-acct="${k}">${opt(0, "Sınırsız")}${PRESETS[unit].map((v) => opt(v, `${v} ${U}/sn`)).join("")}${opt("manual", "Manuel…")}</select>
-    ${manual ? `<input type="number" min="1" step="any" data-limit-manual="${dir}" data-acct="${k}" value="${kbps ? +val.toFixed(2) : ""}" placeholder="${U}/sn">` : ""}
+    <select data-limit="${dir}" data-acct="${k}">${opt(0, t("Sınırsız"))}${PRESETS[unit].map((v) => opt(v, `${v} ${U}${t("/sn")}`)).join("")}${opt("manual", t("Manuel…"))}</select>
+    ${manual ? `<input type="number" min="1" step="any" data-limit-manual="${dir}" data-acct="${k}" value="${kbps ? +val.toFixed(2) : ""}" placeholder="${U}${t("/sn")}">` : ""}
     <span class="seg">${unitBtn("kb")}${unitBtn("mb")}</span></div>`;
 }
 
 // ---------- weekly schedule ----------
-const DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+const days = () => DAY_NAMES[lang()];
 const ALL = (1 << 24) - 1;
 const hours = (from, to) => { let m = 0; for (let h = from; h !== to; h = (h + 1) % 24) m |= 1 << h; return m; };
 const SCHEDULES = {
@@ -247,14 +266,14 @@ const isOn = (d, h) => ((cfg.schedule[d] >>> h) & 1) === 1;
 
 function weekSummary() {
   const n = cfg.schedule.reduce((s, m) => s + m.toString(2).split("1").length - 1, 0);
-  return `Haftada ${n} / 168 saat serbest`;
+  return t("Haftada {n} / 168 saat serbest", { n });
 }
 
 function weekGrid() {
   const now = new Date(), wd = (now.getDay() + 6) % 7, hr = now.getHours();
   let html = "<div></div>";
   for (let h = 0; h < 24; h++) html += `<div class="h" data-act="sch-hour" data-h="${h}">${h % 3 === 0 ? String(h).padStart(2, "0") : ""}</div>`;
-  DAYS.forEach((name, d) => {
+  days().forEach((name, d) => {
     html += `<div class="day" data-act="sch-day" data-d="${d}">${name}</div>`;
     for (let h = 0; h < 24; h++) html += `<div class="c ${isOn(d, h) ? "on" : ""} ${d === wd && h === hr ? "now" : ""}" data-d="${d}" data-h="${h}" title="${name} ${String(h).padStart(2, "0")}:00–${String(h + 1).padStart(2, "0")}:00"></div>`;
   });
@@ -266,9 +285,9 @@ function nextAllowed() {
   const t = new Date();
   for (let i = 1; i <= 168; i++) {
     const n = new Date(t.getTime() + i * 3600e3);
-    if (isOn((n.getDay() + 6) % 7, n.getHours())) return `${DAYS[(n.getDay() + 6) % 7]} ${String(n.getHours()).padStart(2, "0")}:00`;
+    if (isOn((n.getDay() + 6) % 7, n.getHours())) return `${days()[(n.getDay() + 6) % 7]} ${String(n.getHours()).padStart(2, "0")}:00`;
   }
-  return "hiç (tablo boş)";
+  return t("hiç (tablo boş)");
 }
 
 let paint = null; // value being painted while the mouse is down
@@ -299,25 +318,45 @@ function effMode(modes, p) {
   return "off";
 }
 
+const MODES = [["off", "Kapalı"], ["ondemand", "Online"], ["on", "Lokal"]]; // labels go through t()
+const picked = new Set(); // "account|file name" ticked for a bulk change
+const isFileRule = (k, p) => !p.includes("/") && (folders[k] || []).some(([n, , d]) => n === p && !d);
+
 function folderRows(k, modes) {
-  const row = (p, name, has, depth) => {
-    const m = p === "" ? modes[""] || "off" : effMode(modes, p);
-    const partly = m === "off" && Object.keys(modes).some((q) => q.startsWith(p + "/") && modes[q] !== "off");
+  const seg = (p, m) => `<span class="seg">${MODES.map(([v, l]) => `<button class="${m === v ? "on" : ""}" data-act="mode" data-p="${esc(p)}" data-v="${v}">${t(l)}</button>`).join("")}</span>`;
+  const arrow = (p, has) => {
     const open = expanded.has(k + "|" + p);
-    const b = (v, t) => `<button class="${m === v ? "on" : ""}" data-act="mode" data-p="${esc(p)}" data-v="${v}">${t}</button>`;
-    const arrow = has ? `<button class="tw ${open ? "open" : ""}" data-act="expand" data-p="${esc(p)}" aria-label="${open ? "Daralt" : "Genişlet"}" aria-expanded="${open}">${ic("chevR")}</button>` : '<span class="tw"></span>';
-    let out = `<div class="row" style="padding-left:${8 + depth * 20}px">${arrow}<span class="name ${m === "on" ? "on-mark" : ""}">${ic(m === "on" ? "folderOn" : m === "ondemand" ? "cloud" : "folder")}${p ? esc(name) : "Kök klasördeki dosyalar"}${partly ? '<span class="tag">kısmen</span>' : ""}</span>
-      <span class="seg">${b("off", "Kapalı")}${b("ondemand", "İsteğe bağlı")}${b("on", "Açık")}</span></div>`;
-    if (open) {
-      const kids = subs[k + "|" + p];
-      if (kids === "loading" || kids === undefined) out += `<div class="row note" style="padding-left:${48 + depth * 20}px">Yükleniyor…</div>`;
-      else if (kids.err) out += `<div class="row err" style="padding-left:${48 + depth * 20}px">${esc(kids.err)}</div>`;
-      else if (!kids.length) out += `<div class="row note" style="padding-left:${48 + depth * 20}px">Alt klasör yok</div>`;
-      else out += kids.map(([n, h]) => row(p + "/" + n, n, h, depth + 1)).join("");
+    return has ? `<button class="tw ${open ? "open" : ""}" data-act="expand" data-p="${esc(p)}" aria-label="${t(open ? "Daralt" : "Genişlet")}" aria-expanded="${open}">${ic("chevR")}</button>` : '<span class="tw"></span>';
+  };
+  const icon = (m, dir) => ic(m === "on" ? (dir ? "folderOn" : "fileOn") : m === "ondemand" ? "cloud" : dir ? "folder" : "file");
+  const row = (p, name, has, depth) => {
+    const m = effMode(modes, p);
+    const partly = m === "off" && Object.keys(modes).some((q) => q.startsWith(p + "/") && modes[q] !== "off");
+    let out = `<div class="row" style="padding-left:${8 + depth * 20}px">${arrow(p, has)}<span class="name ${m === "on" ? "on-mark" : ""}">${icon(m, true)}${esc(name)}${partly ? `<span class="tag">${t("kısmen")}</span>` : ""}</span>${seg(p, m)}</div>`;
+    if (expanded.has(k + "|" + p)) {
+      const kids = subs[k + "|" + p], pad = `style="padding-left:${48 + depth * 20}px"`;
+      if (kids === "loading" || kids === undefined) out += `<div class="row note" ${pad}>${t("Yükleniyor…")}</div>`;
+      else if (kids.err) out += `<div class="row err" ${pad}>${esc(kids.err)}</div>`;
+      else if (!kids.some((c) => c[2])) out += `<div class="row note" ${pad}>${t("Alt klasör yok")}</div>`;
+      else out += kids.filter((c) => c[2]).map(([n, h]) => row(p + "/" + n, n, h, depth + 1)).join("");
     }
     return out;
   };
-  return row("", "", false, 0) + folders[k].map(([n, h]) => row(n, n, h, 0)).join("");
+  // The files in the root: one setting for all, or each its own; tick several to set them at once.
+  const all = folders[k], files = all.filter((c) => !c[2]), rootMode = modes[""] || "off";
+  const own = files.filter(([n]) => modes[n] && modes[n] !== rootMode).length;
+  let out = `<div class="row">${arrow("", files.length > 0)}<span class="name ${rootMode === "on" ? "on-mark" : ""}">${icon(rootMode, false)}${t("Kök klasördeki dosyalar")} <span class="note">(${files.length})</span>${own ? `<span class="tag">${t("{n} ayrı ayarlı", { n: own })}</span>` : ""}</span>${seg("", rootMode)}</div>`;
+  if (expanded.has(k + "|") && files.length) {
+    const ticked = files.filter(([n]) => picked.has(k + "|" + n)).length;
+    out += `<div class="row bulk" style="padding-left:32px"><label class="chk"><input type="checkbox" data-pick-all="${k}" ${ticked === files.length ? "checked" : ""}>${t("Tümünü seç")}</label>
+      <span class="note">${ticked ? t("{n} dosya seçili", { n: ticked }) : ""}</span>
+      <span class="seg ${ticked ? "" : "dim"}">${MODES.map(([v, l]) => `<button data-act="bulk" data-v="${v}" ${ticked ? "" : "disabled"}>${t(l)}</button>`).join("")}</span></div>`;
+    out += files.map(([n]) => {
+      const m = modes[n] || rootMode;
+      return `<div class="row" style="padding-left:32px"><label class="chk name ${m === "on" ? "on-mark" : ""}"><input type="checkbox" data-pick="${esc(k + "|" + n)}" ${picked.has(k + "|" + n) ? "checked" : ""}>${icon(m, false)}${esc(n)}</label>${seg(n, m)}</div>`;
+    }).join("");
+  }
+  return out + all.filter((c) => c[2]).map(([n, h]) => row(n, n, h, 0)).join("");
 }
 
 function clearSubs(k) {
@@ -340,56 +379,59 @@ async function loadSub(k, p) {
 }
 
 function acctView() {
-  const k = view, name = ACCOUNTS[k], a = cfg[k], q = quota[k];
+  const k = view, name = t(ACCOUNTS[k]), a = cfg[k], q = quota[k];
   if (!a.connected) {
     const d = {
-      onedrive: "Kişisel Microsoft hesabınızla oturum açın; CloudTide klasörlerinizi listeler.",
-      onedrive_business: "İş veya okul hesabınızla oturum açın. Şirketiniz uygulama onayını kısıtladıysa BT yöneticinizin onayı gerekebilir.",
-      icloud: "Apple ID'nizle oturum açın; Apple güvenilir aygıtlarınıza bir doğrulama kodu gönderir.",
+      onedrive: t("Kişisel Microsoft hesabınızla oturum açın; CloudTide klasörlerinizi listeler."),
+      onedrive_business: t("İş veya okul hesabınızla oturum açın. Şirketiniz uygulama onayını kısıtladıysa BT yöneticinizin onayı gerekebilir."),
+      icloud: t("Apple ID'nizle oturum açın; Apple güvenilir aygıtlarınıza bir doğrulama kodu gönderir."),
     }[k];
-    return `<h1>${name}</h1><div class="sub">Bağlı değil</div>
-      <div class="card">${row("Oturum aç", d, `<button class="btn primary" data-act="signin">Oturum aç</button>`)}</div>`;
+    return `<h1>${name}</h1><div class="sub">${t("Bağlı değil")}</div>
+      <div class="card">${row(t("Oturum aç"), d, `<button class="btn primary" data-act="signin">${t("Oturum aç")}</button>`)}</div>`;
   }
-  const t = (v, icon, text) => `<button class="${tab === v ? "on" : ""}" data-act="tab" data-v="${v}">${ic(icon)}${text}</button>`;
-  const tabs = `<div class="seg tabs">${t("general", "activity", "Genel")}${t("folders", "folder", "Klasörler")}${t("settings", "gear", "Ayarlar")}</div>`;
+  const tb = (v, icon, text) => `<button class="${tab === v ? "on" : ""}" data-act="tab" data-v="${v}">${ic(icon)}${t(text)}</button>`;
+  const tabs = `<div class="seg tabs">${tb("general", "activity", "Genel")}${tb("folders", "folder", "Klasörler")}${tb("settings", "gear", "Ayarlar")}</div>`;
   let body;
   if (tab === "folders") {
     if (!folders[k] && !foldersErr[k]) loadFolders(k);
     body = foldersErr[k]
-      ? `<div class="card"><div class="err">${esc(foldersErr[k])}</div><button class="btn" data-act="reload-folders">Yeniden dene</button></div>`
+      ? `<div class="card"><div class="err">${esc(foldersErr[k])}</div><button class="btn" data-act="reload-folders">${t("Yeniden dene")}</button></div>`
       : !folders[k]
-        ? `<div class="card empty">Klasörler yükleniyor…</div>`
+        ? `<div class="card empty">${t("Klasörler yükleniyor…")}</div>`
         : `<div class="card folders">${folderRows(k, a.folders)}</div>
-           <div class="note">İsteğe bağlı: dosyalar Gezgin'de görünür ama yer kaplamaz, açınca iner. Bunun için CloudTide açık (tepside) olmalı.</div>`;
+           <div class="note">${t("Online: dosyalar Gezgin'de görünür ama yer kaplamaz, açınca iner (CloudTide tepside açık olmalı). Lokal: her şey bu bilgisayarda da durur.")}</div>`;
   } else if (tab === "settings") {
     body = `
-      <div class="card"><h2>${ic("cloud")}Depolama</h2>
-        ${q ? `<div class="note">${name}: ${fmtBytes(q[0])} / ${fmtBytes(q[1])} kullanılıyor.</div><div class="bar big"><i style="width:${(q[0] / q[1]) * 100}%"></i></div>` : '<div class="note">Yükleniyor…</div>'}
+      <div class="card"><h2>${ic("cloud")}${t("Depolama")}</h2>
+        ${q ? `<div class="note">${name}: ${t("{used} / {total} kullanılıyor", { used: fmtBytes(q[0]), total: fmtBytes(q[1]) })}</div><div class="bar big"><i style="width:${(q[0] / q[1]) * 100}%"></i></div>` : `<div class="note">${t("Yükleniyor…")}</div>`}
       </div>
-      <div class="card"><h2>${ic("folder")}Bu bilgisayardaki klasör</h2>
-        <div class="row"><div class="txt"><div class="t">Konum</div><div class="d">Klasörü değiştirirseniz sonraki eşitleme yeni klasörü doldurur. Eski klasör olduğu gibi kalır.</div><code class="path">${esc(a.local)}</code></div>
-          <button class="btn orange" data-act="open-local">${ic("open")}Aç</button><button class="btn" data-act="change-local">Değiştir…</button></div>
+      <div class="card"><h2>${ic("folder")}${t("Bu bilgisayardaki klasör")}</h2>
+        <div class="row"><div class="txt"><div class="t">${t("Konum")}</div><div class="d">${t("Klasörü değiştirirseniz sonraki eşitleme yeni klasörü doldurur. Eski klasör olduğu gibi kalır.")}</div><code class="path">${esc(a.local)}</code></div>
+          <button class="btn orange" data-act="open-local">${ic("open")}${t("Aç")}</button><button class="btn" data-act="change-local">${t("Değiştir…")}</button></div>
       </div>
-      <div class="card"><h2>${ic("speed")}Hız sınırı</h2>
-        ${row("Gönderme sınırı", "Yalnızca bu hesap için; Ayarlar'daki toplam sınır da geçerlidir.", limitCtrl("up", k))}
-        ${row("Alma sınırı", "Yalnızca bu hesap için.", limitCtrl("down", k))}
+      <div class="card"><h2>${ic("speed")}${t("Hız sınırı")}</h2>
+        ${row(t("Gönderme sınırı"), t("Yalnızca bu hesap için; Ayarlar'daki toplam sınır da geçerlidir."), limitCtrl("up", k))}
+        ${row(t("Alma sınırı"), t("Yalnızca bu hesap için."), limitCtrl("down", k))}
       </div>
-      <div class="card"><h2>${ic("sync")}Eşitleme</h2>
-        ${row("Şimdi eşitle", "Bir sonraki aralığı beklemeden tüm hesapları eşitler.", `<button class="btn" data-act="sync-now">${ic("sync")}Şimdi eşitle</button>`)}
-        ${row("Tam yeniden eşitleme", `${name}'daki tüm dosyaları yeniden listeler ve karşılaştırır. Bir eşitleme sorunundan sonra kullanın.`, `<button class="btn" data-act="resync">Tam yeniden eşitleme yap</button>`)}
-        ${row("Yeniden oturum aç", "CloudTide bu hesaba bağlanamadığında kullanın, örneğin parolanızı değiştirdikten sonra.", `<button class="btn" data-act="relogin">Yeniden oturum aç</button>`)}
-        ${row("Oturumu kapat", "CloudTide bu hesabı eşitlemeyi bırakır. Bu bilgisayardaki klasöre dokunulmaz.", `<button class="btn danger" data-act="signout">${ic("logout")}Oturumu kapat…</button>`)}
+      <div class="card"><h2>${ic("user")}${t("Hesap")}</h2>
+        ${row(t("Yeniden oturum aç"), t("CloudTide bu hesaba bağlanamadığında kullanın, örneğin parolanızı değiştirdikten sonra."), `<button class="btn" data-act="relogin">${t("Yeniden oturum aç")}</button>`)}
+        ${row(t("Oturumu kapat"), t("CloudTide bu hesabı eşitlemeyi bırakır. Bu bilgisayardaki klasöre dokunulmaz."), `<button class="btn danger" data-act="signout">${ic("logout")}${t("Oturumu kapat…")}</button>`)}
       </div>`;
   } else {
-    body = `${statusCard()}${speedCard(`Bu hesap: ↑ ${limitText(a.up_kbps)} · ↓ ${limitText(a.down_kbps)}`)}${activityCard()}`;
+    body = `${statusCard()}${speedCard(t("Bu hesap: ↑ {up} · ↓ {down}", { up: limitText(a.up_kbps), down: limitText(a.down_kbps) }))}${activityCard()}`;
   }
   return `<h1>${name}</h1><div class="sub">${name} · ${esc(a.local)}</div>${tabs}${body}`;
 }
 
+let shown = "";
 async function render() {
   renderSide();
   const views = { overview, settings, onedrive: acctView, onedrive_business: acctView, icloud: acctView };
-  $("#main").innerHTML = await views[view]();
+  const main = $("#main"), now = view + "|" + tab;
+  main.innerHTML = await views[view]();
+  // Fade the page in only when the user goes somewhere new, not on refreshes.
+  if (now !== shown) { main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter"); main.scrollTop = 0; }
+  shown = now;
   updateLive();
   if ($("#log")) loadLog();
 }
@@ -397,7 +439,7 @@ async function render() {
 // ---------- live parts (tick) ----------
 function updateLive() {
   const running = state === "running";
-  $("#s-state").textContent = busy && running ? busy : STATE_TEXT[state];
+  $("#s-state").textContent = busy && running ? te(busy) : t(STATE_TEXT[state]);
   document.body.classList.toggle("syncing", running && Object.keys(working).length > 0);
   document.querySelectorAll(".busy-mark").forEach((m) => m.classList.toggle("show", running && !!working[m.dataset.acct]));
   const all = samples[samples.length - 1] || { up: 0, down: 0 };
@@ -407,16 +449,16 @@ function updateLive() {
   // The overview speaks for every account; an account page for itself.
   const acct = isAcct(view) ? view : null;
   const doing = !running ? "" : acct ? (working[acct] || "").slice(LOG_PREFIX[acct].length) : busy;
-  $("#st-title").textContent = "Durum: " + (doing ? "Eşitleniyor" : STATE_TEXT[state]);
+  $("#st-title").textContent = t("Durum: {s}", { s: t(doing ? "Eşitleniyor" : STATE_TEXT[state]) });
   const icon = doing ? "sync" : running ? "check" : "pause";
   $("#st-icon").className = "st-icon " + icon;
   $("#st-icon").innerHTML = ic(icon);
   $("#st-desc").textContent = state === "schedule"
-    ? `Bu saat eşitleme tablosunda kapalı. Sonraki başlangıç: ${nextAllowed()}.`
-    : state === "paused" ? (acct ? "Bu hesapta" : "Hiçbir hesapta") + " veri gönderilmiyor veya alınmıyor."
-    : doing || "Her şey eşitlendi. Değişiklikler aralıklarla denetleniyor.";
+    ? t("Bu saat eşitleme tablosunda kapalı. Sonraki başlangıç: {t}.", { t: nextAllowed() })
+    : state === "paused" ? t(acct ? "Bu hesapta veri gönderilmiyor veya alınmıyor." : "Hiçbir hesapta veri gönderilmiyor veya alınmıyor.")
+    : te(doing) || t("Her şey eşitlendi. Değişiklikler aralıklarla denetleniyor.");
   if (++updateLive.n % 3 === 0) loadLog();
-  $("#st-btn").innerHTML = running ? ic("pause") + "Tümünü duraklat" : ic("play") + "Sürdür";
+  $("#st-btn").innerHTML = running ? ic("pause") + t("Tümünü duraklat") : ic("play") + t("Sürdür");
   const data = acct ? acctSamples[acct] : samples;
   const last = data[data.length - 1] || { up: 0, down: 0 };
   $("#sp-up").textContent = fmtSpeed(last.up);
@@ -453,8 +495,8 @@ function drawGraph(now) {
     g.beginPath(); g.moveTo(left, y); g.lineTo(w, y); g.stroke();
     g.fillText(fmtSpeed((max * (4 - k)) / 4), 0, y + 4);
   }
-  g.fillText("2 dk önce", left, h - 2);
-  g.fillText("şimdi", w - 30, h - 2);
+  g.fillText(t("2 dk önce"), left, h - 2);
+  g.textAlign = "right"; g.fillText(t("şimdi"), w, h - 2); g.textAlign = "left";
   if (!samples.length) return;
   const frac = Math.min((now - lastSampleAt) / 1000, 1); // how far into the current second
   const step = (w - left) / (MAX_SAMPLES - 1);
@@ -510,15 +552,15 @@ function runAppleSignin(box) {
   return new Promise((done) => {
     const fail = (e, again) => { $("#ap-err").textContent = String(e); again(); };
     const askCode = () => {
-      box.innerHTML = `<div class="t">iPhone, iPad veya Mac'inize gelen 6 haneli kodu girin.</div>
+      box.innerHTML = `<div class="t">${t("iPhone, iPad veya Mac'inize gelen 6 haneli kodu girin.")}</div>
         <div class="field"><input id="ap-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000"></div>
-        <button class="btn primary" id="ap-go">Doğrula</button><div class="note" id="ap-wait"></div><div class="err" id="ap-err"></div>`;
+        <button class="btn primary" id="ap-go">${t("Doğrula")}</button><div class="note" id="ap-wait"></div><div class="err" id="ap-err"></div>`;
       $("#ap-code").focus();
       const go = async () => {
         $("#ap-go").disabled = true;
         $("#ap-err").textContent = "";
         // With Advanced Data Protection Apple waits for a second approval on the iPhone.
-        const t = setTimeout(() => ($("#ap-wait").textContent = "Kod kabul edildi. iPhone'da iCloud verilerine web'den erişim onayı bekleniyor (en çok 5 dakika)…"), 4000);
+        const t = setTimeout(() => ($("#ap-wait").textContent = t("Kod kabul edildi. iPhone'da iCloud verilerine web'den erişim onayı bekleniyor (en çok 5 dakika)…")), 4000);
         try { await invoke("icloud_verify", { code: $("#ap-code").value }); ok(); }
         catch (e) { fail(e, () => ($("#ap-go").disabled = false)); }
         finally { clearTimeout(t); if ($("#ap-wait")) $("#ap-wait").textContent = ""; }
@@ -528,21 +570,21 @@ function runAppleSignin(box) {
     };
     const ok = async () => {
       cfg = await invoke("get_config");
-      box.innerHTML = `<div class="t" style="color:var(--ok)">Oturum açıldı ✓</div>`;
+      box.innerHTML = `<div class="t" style="color:var(--ok)">${t("Oturum açıldı ✓")}</div>`;
       delete folders.icloud; foldersErr.icloud = ""; clearSubs("icloud");
       loadQuota();
       done(true);
     };
     box.innerHTML = `<div class="field"><label>Apple ID</label><input id="ap-id" type="email" autocomplete="username"></div>
-      <div class="field"><label>Parola</label><input id="ap-pw" type="password" autocomplete="current-password"></div>
-      <button class="btn primary" id="ap-go">${ic("apple")}Oturum aç</button><div class="note" id="ap-wait"></div><div class="err" id="ap-err"></div>
-      <div class="note" style="margin-top:10px">Parolanız yalnızca Apple'ın doğrulaması için kullanılır ve saklanmaz. Gelişmiş Veri Koruması açıksa iPhone'da Ayarlar › Apple ID › iCloud › "iCloud Verilerine Web'den Eriş" açık olmalı.</div>`;
+      <div class="field"><label>${t("Parola")}</label><input id="ap-pw" type="password" autocomplete="current-password"></div>
+      <button class="btn primary" id="ap-go">${ic("apple")}${t("Oturum aç")}</button><div class="note" id="ap-wait"></div><div class="err" id="ap-err"></div>
+      <div class="note" style="margin-top:10px">${t("Parolanız yalnızca Apple'ın doğrulaması için kullanılır ve saklanmaz. Gelişmiş Veri Koruması açıksa iPhone'da Ayarlar › Apple ID › iCloud › \"iCloud Verilerine Web'den Eriş\" açık olmalı.")}</div>`;
     $("#ap-id").focus();
     const go = async () => {
-      if (!$("#ap-id").value.trim() || !$("#ap-pw").value) { $("#ap-err").textContent = "Apple ID ve parolayı girin."; return; }
+      if (!$("#ap-id").value.trim() || !$("#ap-pw").value) { $("#ap-err").textContent = t("Apple ID ve parolayı girin."); return; }
       $("#ap-go").disabled = true;
       $("#ap-err").textContent = "";
-      const t = setTimeout(() => ($("#ap-wait").textContent = "Apple'dan yanıt bekleniyor. iPhone'da bir onay çıkarsa izin verin (en çok 5 dakika)…"), 6000);
+      const t = setTimeout(() => ($("#ap-wait").textContent = t("Apple'dan yanıt bekleniyor. iPhone'da bir onay çıkarsa izin verin (en çok 5 dakika)…")), 6000);
       try {
         const needsCode = await invoke("icloud_sign_in", { appleId: $("#ap-id").value, password: $("#ap-pw").value });
         clearTimeout(t);
@@ -557,17 +599,17 @@ function runAppleSignin(box) {
 // Signs in through Microsoft's page in the browser; resolves when done.
 async function runSignin(box, k) {
   if (k === "icloud") return runAppleSignin(box);
-  box.innerHTML = '<div class="note">Microsoft ile bağlantı kuruluyor…</div>';
+  box.innerHTML = `<div class="note">${t("Microsoft ile bağlantı kuruluyor…")}</div>`;
   const stop = await listen("signin-url", (e) => {
-    box.innerHTML = `<div class="t">Tarayıcıda Microsoft oturum açma sayfası açıldı.</div>
-      <div class="note">Hesabınızı seçip oturum açın; bitince bu pencere kendiliğinden ilerler.</div>
-      <div class="note" style="margin-top:10px">Sayfa açılmadıysa bağlantıyı kopyalayıp tarayıcıya yapıştırın:
-        <button class="btn" data-act="copy" data-v="${esc(e.payload)}">Bağlantıyı kopyala</button></div>`;
+    box.innerHTML = `<div class="t">${t("Tarayıcıda Microsoft oturum açma sayfası açıldı.")}</div>
+      <div class="note">${t("Hesabınızı seçip oturum açın; bitince bu pencere kendiliğinden ilerler.")}</div>
+      <div class="note" style="margin-top:10px">${t("Sayfa açılmadıysa bağlantıyı kopyalayıp tarayıcıya yapıştırın:")}
+        <button class="btn" data-act="copy" data-v="${esc(e.payload)}">${t("Bağlantıyı kopyala")}</button></div>`;
   });
   try {
     await invoke("onedrive_sign_in", { account: k });
     cfg = await invoke("get_config");
-    box.innerHTML = `<div class="t" style="color:var(--ok)">Oturum açıldı ✓</div>`;
+    box.innerHTML = `<div class="t" style="color:var(--ok)">${t("Oturum açıldı ✓")}</div>`;
     delete folders[k]; foldersErr[k] = ""; clearSubs(k);
     loadQuota();
     return true;
@@ -586,15 +628,15 @@ function closeDialog() { $("#overlay").classList.remove("show"); $("#dialog").in
 function confirmDialog(title, text, okText) {
   return new Promise((done) => {
     openDialog(`<div class="head"><h1 style="font-size:19px">${title}</h1></div><div class="body">${text}</div>
-      <div class="foot"><button class="btn" id="c-no">Vazgeç</button><button class="btn primary" id="c-yes">${okText}</button></div>`);
+      <div class="foot"><button class="btn" id="c-no">${t("Vazgeç")}</button><button class="btn primary" id="c-yes">${okText}</button></div>`);
     $("#c-no").onclick = () => { closeDialog(); done(false); };
     $("#c-yes").onclick = () => { closeDialog(); done(true); };
   });
 }
 
 async function signinDialog(k) {
-  openDialog(`<div class="head"><h1 style="font-size:19px">Oturum aç: ${ACCOUNTS[k]}</h1></div><div class="body" id="si-box"></div>
-    <div class="foot"><span></span><button class="btn" id="si-close">Kapat</button></div>`);
+  openDialog(`<div class="head"><h1 style="font-size:19px">${t("Oturum aç: {name}", { name: t(ACCOUNTS[k]) })}</h1></div><div class="body" id="si-box"></div>
+    <div class="foot"><span></span><button class="btn" id="si-close">${t("Kapat")}</button></div>`);
   $("#si-close").onclick = () => { closeDialog(); render(); };
   const ok = await runSignin($("#si-box"), k);
   if (ok) setTimeout(() => { closeDialog(); render(); }, 900);
@@ -619,40 +661,40 @@ function pickWizardAccount(k) {
 
 function renderWizard() {
   const steps = Array.from({ length: STEPS }, (_, i) => `<span class="${i <= W.step ? "on" : ""}"></span>`).join("");
-  const titles = ["CloudTide'e hoş geldin", "Hangi hesabı ekleyelim?", `Oturum aç: ${ACCOUNTS[W.acct]}`, "Eşitlenecek klasörler", "Her şey hazır"];
+  const titles = [t("CloudTide'e hoş geldin"), t("Hangi hesabı ekleyelim?"), t("Oturum aç: {name}", { name: t(ACCOUNTS[W.acct]) }), t("Eşitlenecek klasörler"), t("Her şey hazır")];
   const k = W.acct;
   let body = "";
   if (W.step === 0) {
-    body = `<p>CloudTide, OneDrive ve iCloud Drive'ı bu bilgisayardaki klasörlerle eşitler. Eşitleme istediğiniz an duraklatılabilir; hız sınırı ve eşitleme saatlerini Ayarlar'dan belirlersiniz.</p>
-      <div class="card">${row("Drive klasörü", "Hesapların klasörleri bunun altına oluşturulur.", `<button class="btn" data-act="w-root">Değiştir…</button>`)}<code class="path">${esc(W.root)}</code></div>`;
+    body = `<p>${t("CloudTide, OneDrive ve iCloud Drive'ı bu bilgisayardaki klasörlerle eşitler. Eşitleme istediğiniz an duraklatılabilir; hız sınırı ve eşitleme saatlerini Ayarlar'dan belirlersiniz.")}</p>
+      <div class="card">${row(t("Drive klasörü"), t("Hesapların klasörleri bunun altına oluşturulur."), `<button class="btn" data-act="w-root">${t("Değiştir…")}</button>`)}<code class="path">${esc(W.root)}</code></div>`;
   } else if (W.step === 1) {
-    const choice = (key, note) => `<button class="choice ${k === key ? "on" : ""}" data-act="w-acct" data-v="${key}">${ic(ACCOUNT_ICON[key])}<span><div class="t">${ACCOUNTS[key]}${cfg[key].connected ? " ✓" : ""}</div><div class="note">${note}</div></span></button>`;
+    const choice = (key, note) => `<button class="choice ${k === key ? "on" : ""}" data-act="w-acct" data-v="${key}">${ic(ACCOUNT_ICON[key])}<span><div class="t">${t(ACCOUNTS[key])}${cfg[key].connected ? " ✓" : ""}</div><div class="note">${t(note)}</div></span></button>`;
     body = `${choice("onedrive", "Kişisel Microsoft hesabı ile")}${choice("onedrive_business", "İş veya okul hesabı ile (Microsoft 365)")}
 ${choice("icloud", "Apple ID ile")}`;
   } else if (W.step === 2) {
     body = cfg[k].connected
-      ? `<div class="t" style="color:var(--ok)">Oturum açık ✓</div><div class="note">İleri ile klasör seçimine geçin.</div>`
+      ? `<div class="t" style="color:var(--ok)">${t("Oturum açık ✓")}</div><div class="note">${t("İleri ile klasör seçimine geçin.")}</div>`
       : k === "icloud" ? '<div id="w-signin"></div>'
-      : `<div id="w-signin"><button class="btn primary" data-act="w-signin">${ic("user")}Microsoft ile oturum aç</button></div>`;
+      : `<div id="w-signin"><button class="btn primary" data-act="w-signin">${ic("user")}${t("Microsoft ile oturum aç")}</button></div>`;
   } else if (W.step === 3) {
     if (!folders[k] && !foldersErr[k]) loadFolders(k).then(() => W.step === 3 && renderWizard());
-    body = `<div class="card">${row(`${ACCOUNTS[k]} klasörü`, "Bu bilgisayarda dosyaların duracağı yer.", `<button class="btn" data-act="w-local">Değiştir…</button>`)}<code class="path">${esc(W.local)}</code></div>
-      <div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn" data-act="w-all" data-v="on">Tümünü aç</button><button class="btn" data-act="w-all" data-v="off">Tümünü kapat</button></div>
-      ${foldersErr[k] ? `<div class="err">${esc(foldersErr[k])}</div>` : !folders[k] ? '<div class="empty">Klasörler yükleniyor…</div>' : `<div class="card folders">${folderRows(k, W.modes)}</div>`}`;
+    body = `<div class="card">${row(t("{name} klasörü", { name: t(ACCOUNTS[k]) }), t("Bu bilgisayarda dosyaların duracağı yer."), `<button class="btn" data-act="w-local">${t("Değiştir…")}</button>`)}<code class="path">${esc(W.local)}</code></div>
+      <div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn" data-act="w-all" data-v="on">${t("Tümünü aç")}</button><button class="btn" data-act="w-all" data-v="off">${t("Tümünü kapat")}</button></div>
+      ${foldersErr[k] ? `<div class="err">${esc(foldersErr[k])}</div>` : !folders[k] ? `<div class="empty">${t("Klasörler yükleniyor…")}</div>` : `<div class="card folders">${folderRows(k, W.modes)}</div>`}`;
   } else {
     const on = Object.values(W.modes).filter((m) => m !== "off").length;
     body = `<div class="card">
-      ${row("Drive klasörü", "", `<code class="path">${esc(W.root)}</code>`)}
-      ${row(`${ACCOUNTS[k]} klasörü`, "", `<code class="path">${esc(W.local)}</code>`)}
-      ${row("Eşitlenecek klasör", "", `<b>${on}</b>`)}</div>
-      <div class="note">Bitir'e bastığınızda seçimler kaydedilir ve açık klasörler hemen eşitlenmeye başlar. Silinen dosyalar her iki tarafta da geri dönüşüm kutusuna gider.</div>`;
+      ${row(t("Drive klasörü"), "", `<code class="path">${esc(W.root)}</code>`)}
+      ${row(t("{name} klasörü", { name: t(ACCOUNTS[k]) }), "", `<code class="path">${esc(W.local)}</code>`)}
+      ${row(t("Eşitlenecek klasör"), "", `<b>${on}</b>`)}</div>
+      <div class="note">${t("Bitir'e bastığınızda seçimler kaydedilir ve açık klasörler hemen eşitlenmeye başlar. Silinen dosyalar her iki tarafta da geri dönüşüm kutusuna gider.")}</div>`;
   }
   const canNext = W.step !== 2 || cfg[k].connected;
   openDialog(`<div class="head"><h1 style="font-size:20px">${titles[W.step]}</h1><div class="steps">${steps}</div></div>
     <div class="body">${body}</div>
     <div class="foot">
-      <span>${cfg.setup_done ? '<button class="btn" data-act="w-close">Kapat</button>' : ""}${W.step > 0 ? ' <button class="btn" data-act="w-back">Geri</button>' : ""}</span>
-      ${W.step < STEPS - 1 ? `<button class="btn primary" data-act="w-next" ${canNext ? "" : "disabled"}>İleri</button>` : '<button class="btn primary" data-act="w-finish">Bitir</button>'}
+      <span>${cfg.setup_done ? `<button class="btn" data-act="w-close">${t("Kapat")}</button>` : ""}${W.step > 0 ? ` <button class="btn" data-act="w-back">${t("Geri")}</button>` : ""}</span>
+      ${W.step < STEPS - 1 ? `<button class="btn primary" data-act="w-next" ${canNext ? "" : "disabled"}>${t("İleri")}</button>` : `<button class="btn primary" data-act="w-finish">${t("Bitir")}</button>`}
     </div>`);  // The Apple form is the step itself, not behind a button.
   if (W.step === 2 && k === "icloud" && !cfg.icloud.connected) runSignin($("#w-signin"), k).then((ok) => ok && setTimeout(renderWizard, 700));
 }
@@ -661,6 +703,7 @@ ${choice("icloud", "Apple ID ile")}`;
 const ACT = {
   "toggle-pause": async () => { await invoke(state === "running" ? "pause_all" : "resume_all"); state = state === "running" ? "paused" : "running"; updateLive(); },
   theme: (el) => { cfg.theme = el.dataset.v; save(); },
+  pick: (el) => { cfg[el.dataset.k] = el.dataset.v; save().then(() => setTimeout(movePill, 50)); },
   unit: (el) => { (el.dataset.acct ? cfg[el.dataset.acct] : cfg)[el.dataset.dir + "_unit"] = el.dataset.v; save(); }, // the limit itself stays the same
   "sch-preset": (el) => { cfg.schedule = SCHEDULES[el.dataset.v](); save(); },
   "sch-day": (el) => { const d = +el.dataset.d; cfg.schedule[d] = cfg.schedule[d] === ALL ? 0 : ALL; save(); },
@@ -673,15 +716,32 @@ const ACT = {
   mode: (el) => {
     const k = curAcct(), p = el.dataset.p, v = el.dataset.v;
     const modes = $("#overlay").classList.contains("show") ? W.modes : cfg[k].folders;
+    // Root files: the "all root files" setting clears each file's own one.
+    if (p === "") for (const [n, , d] of folders[k] || []) if (!d) delete modes[n];
+    if (isFileRule(k, p)) {
+      if ((modes[""] || "off") === v) delete modes[p]; else modes[p] = v;
+      return modes === W.modes ? rerenderFolders() : save();
+    }
     // Subfolders follow the new setting; one that matches its parent needs no rule.
     for (const q of Object.keys(modes)) if (p && q.startsWith(p + "/")) delete modes[q];
     const up = parentOf(p);
     if (up !== null && effMode(modes, up) === v) delete modes[p]; else modes[p] = v;
     if (modes === W.modes) rerenderFolders(); else save();
   },
+  bulk: (el) => {
+    const k = curAcct(), modes = $("#overlay").classList.contains("show") ? W.modes : cfg[k].folders;
+    for (const id of picked) {
+      const [a, n] = [id.slice(0, id.indexOf("|")), id.slice(id.indexOf("|") + 1)];
+      if (a !== k) continue;
+      if ((modes[""] || "off") === el.dataset.v) delete modes[n]; else modes[n] = el.dataset.v;
+    }
+    picked.clear();
+    if (modes === W.modes) rerenderFolders(); else save();
+  },
   expand: (el) => {
     const k = curAcct(), key = k + "|" + el.dataset.p;
     if (expanded.has(key)) expanded.delete(key);
+    else if (el.dataset.p === "") expanded.add(key); // the root files are already listed
     else { expanded.add(key); if (!Array.isArray(subs[key])) return loadSub(k, el.dataset.p); }
     rerenderFolders();
   },
@@ -690,15 +750,11 @@ const ACT = {
   signin: () => (cfg[view].local ? signinDialog(view) : openWizard(2, view)),
   relogin: async () => { await invoke("onedrive_sign_out", { account: view }); cfg = await invoke("get_config"); signinDialog(view); },
   signout: async () => {
-    if (!(await confirmDialog("Oturumu kapat", `CloudTide ${ACCOUNTS[view]} hesabını eşitlemeyi bırakır. Bu bilgisayardaki klasör ve dosyalar olduğu gibi kalır.`, "Oturumu kapat"))) return;
+    if (!(await confirmDialog(t("Oturumu kapat"), t("CloudTide {name} hesabını eşitlemeyi bırakır. Bu bilgisayardaki klasör ve dosyalar olduğu gibi kalır.", { name: t(ACCOUNTS[view]) }), t("Oturumu kapat")))) return;
     try { await invoke("onedrive_sign_out", { account: view }); } catch (e) { toast(e); }
     cfg = await invoke("get_config"); delete quota[view]; delete folders[view]; render();
   },
-  "sync-now": async () => { await invoke("sync_now"); toast("Eşitleme başlatıldı"); },
-  resync: async () => {
-    if (!(await confirmDialog("Tam yeniden eşitleme", `${ACCOUNTS[view]} hesabındaki tüm dosyalar yeniden listelenip karşılaştırılır. Büyük hesaplarda birkaç dakika sürebilir. Hiçbir dosya bu yüzden silinmez.`, "Başlat"))) return;
-    try { await invoke("full_resync", { account: view }); toast("Tam yeniden eşitleme başladı"); } catch (e) { toast(e); }
-  },
+  "sync-now": async () => { await invoke("sync_now"); toast(t("Eşitleme başlatıldı")); },
   "open-local": () => invoke("open_folder", { path: cfg[view].local }).catch(toast),
   "change-local": async () => { const p = await invoke("pick_folder"); if (p) { cfg[view].local = p; save(); } },
   copy: (el) => navigator.clipboard.writeText(el.dataset.v),
@@ -708,7 +764,7 @@ const ACT = {
   "w-local": async () => { const p = await invoke("pick_folder"); if (p) { W.local = p; W.localTouched = true; renderWizard(); } },
   "w-all": (el) => {
     W.modes = {};
-    ["", ...(folders[W.acct] || []).map(([n]) => n)].forEach((n) => (W.modes[n] = el.dataset.v));
+    ["", ...(folders[W.acct] || []).filter((c) => c[2]).map(([n]) => n)].forEach((n) => (W.modes[n] = el.dataset.v));
     rerenderFolders();
   },
   "w-signin": async () => { if (await runSignin($("#w-signin"), W.acct)) setTimeout(renderWizard, 700); },
@@ -734,7 +790,8 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#side-toggle")) {
     const mini = document.body.classList.toggle("side-mini");
     localStorage.setItem("sideMini", mini ? "1" : "0");
-    return renderSide();
+    renderSide();
+    return setTimeout(movePill, 200); // after the width transition
   }
   const nav = e.target.closest("[data-view]");
   if (nav) { view = nav.dataset.view; render(); if (isAcct(view) || view === "overview") loadQuota(); return; }
@@ -744,6 +801,14 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  const one = e.target.closest("[data-pick]"), all = e.target.closest("[data-pick-all]");
+  if (one) { one.checked ? picked.add(one.dataset.pick) : picked.delete(one.dataset.pick); return rerenderFolders(); }
+  if (all) {
+    const k = all.dataset.pickAll;
+    for (const [n, , d] of folders[k] || []) if (!d) all.checked ? picked.add(k + "|" + n) : picked.delete(k + "|" + n);
+    return rerenderFolders();
+  }
+  if (e.target.matches("[data-lang]")) { cfg.lang = e.target.value; return save(); }
   const lim = e.target.closest("[data-limit], [data-limit-manual]");
   if (lim) {
     const dir = lim.dataset.limit || lim.dataset.limitManual, k = lim.dataset.acct || "";
@@ -751,7 +816,7 @@ document.addEventListener("change", (e) => {
     const div = (o[dir + "_unit"] || "mb") === "mb" ? 1024 : 1;
     if (lim.value === "manual") { manualOpen[id] = true; return render(); }
     const v = parseFloat(lim.value);
-    if (!(v >= 0)) return toast("Geçerli bir sayı girin");
+    if (!(v >= 0)) return toast(t("Geçerli bir sayı girin"));
     manualOpen[id] = !!lim.dataset.limitManual;
     o[dir + "_kbps"] = Math.round(v * div);
     return save();

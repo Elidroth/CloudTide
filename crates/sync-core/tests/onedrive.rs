@@ -73,7 +73,7 @@ async fn fake_graph() -> (MockServer, Fake) {
 const CHUNK: usize = 64 * 1024;
 
 #[tokio::test]
-async fn folders_pages_and_skips_files() {
+async fn folders_pages_and_lists_files_too() {
     let server = MockServer::start().await;
     let page2 = format!("{}/page2", server.uri());
     Mock::given(path("/me/drive/root/children"))
@@ -90,14 +90,15 @@ async fn folders_pages_and_skips_files() {
         .mount(&server)
         .await;
     let names = sync_core::onedrive::folders(&server.uri(), "tok", "").await.unwrap();
-    assert_eq!(names, [("arlode".to_string(), false), ("Belgeler".to_string(), true)]);
+    let n = |s: &str, kids, dir| (s.to_string(), kids, dir);
+    assert_eq!(names, [n("arlode", false, true), n("Belgeler", true, true), n("not.txt", false, false)]);
     // A subfolder is listed through its path, '#' kept as part of the name.
     Mock::given(path("/me/drive/root:/Arlode/C%23%20i%C5%9Fler:/children"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "value": [{ "name": "Alt", "folder": { "childCount": 0 } }] })))
         .mount(&server)
         .await;
     let sub = sync_core::onedrive::folders(&server.uri(), "tok", "Arlode/C# işler").await.unwrap();
-    assert_eq!(sub, [("Alt".to_string(), false)]);
+    assert_eq!(sub, [n("Alt", false, true)]);
 }
 
 #[tokio::test]

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr" data-theme="fusion">
+<html lang="en" data-theme="fusion">
 <head>
   <meta charset="utf-8">
   <title>CloudTide</title>
@@ -8,12 +8,14 @@
 <body>
   <div class="layout">
     <aside class="side">
-      <div class="brand"><img src="icon.png" alt=""><span class="lbl">CloudTide</span><button class="side-toggle" id="side-toggle"></button></div>
+      <div id="side-pill"></div>
+      <div class="brand"><img src="icon.png" alt=""><span class="lbl">CloudTide</span></div>
       <button class="nav" data-view="overview"></button>
       <button class="nav" data-view="settings"></button>
       <div class="side-label">HESAPLAR</div>
       <div id="accounts"></div>
       <button class="nav" id="add-account"></button>
+      <button class="nav side-toggle" id="side-toggle"></button>
     </aside>
     <main id="main"></main>
   </div>
@@ -23,6 +25,7 @@
   </footer>
 
   <div class="overlay" id="overlay"><div class="dialog" id="dialog"></div></div>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

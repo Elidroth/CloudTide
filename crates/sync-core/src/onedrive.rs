@@ -21,12 +21,6 @@ pub const CHUNK: usize = 16 * 320 * 1024; // 5 MiB
 /// every desktop app that signs in to Microsoft ships one. Users just sign in.
 const DEFAULT_CLIENT_ID: &str = "e6152c5d-e6ca-4b01-a812-eb67529059c4";
 
-/// Optional override (Ayarlar → Microsoft uygulama kaydı); `CLOUDTIDE_CLIENT_ID` wins over both.
-static CLIENT_ID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-pub fn set_client_id(id: &str) {
-    *CLIENT_ID.lock().unwrap() = id.trim().to_string();
-}
 const SCOPE: &str = "Files.ReadWrite offline_access";
 
 /// Personal OneDrive or OneDrive for work/school. Each has its own sign-in.
@@ -126,8 +120,8 @@ pub async fn saved_token(kind: Kind) -> Result<Option<String>> {
 }
 
 fn client_id() -> Result<String> {
-    let own = CLIENT_ID.lock().unwrap().clone();
-    Ok(std::env::var("CLOUDTIDE_CLIENT_ID").unwrap_or(if own.is_empty() { DEFAULT_CLIENT_ID.into() } else { own }))
+    // Forks that ship their own Azure registration set CLOUDTIDE_CLIENT_ID.
+    Ok(std::env::var("CLOUDTIDE_CLIENT_ID").unwrap_or_else(|_| DEFAULT_CLIENT_ID.into()))
 }
 
 /// Authorization code + PKCE: Microsoft's sign-in page sends the browser
@@ -254,7 +248,8 @@ pub fn sign_out(kind: Kind) -> Result<()> {
 
 /// The folders directly inside `path` ("" = the drive's root), sorted, each
 /// with whether it holds anything (worth an expand arrow).
-pub async fn folders(graph: &str, token: &str, path: &str) -> Result<Vec<(String, bool)>> {
+/// The children of `path`: (name, has children, is a folder). Folders and files both.
+pub async fn folders(graph: &str, token: &str, path: &str) -> Result<Vec<(String, bool, bool)>> {
     #[derive(Deserialize)]
     struct Facet {
         #[serde(rename = "childCount", default)]
@@ -276,10 +271,10 @@ pub async fn folders(graph: &str, token: &str, path: &str) -> Result<Vec<(String
     let mut out = Vec::new();
     while let Some(u) = url {
         let page: Page = http.get(&u).bearer_auth(token).send().await?.error_for_status()?.json().await?;
-        out.extend(page.value.into_iter().filter_map(|i| Some((i.name, i.folder?.child_count > 0))));
+        out.extend(page.value.into_iter().map(|i| (i.name, i.folder.as_ref().is_some_and(|f| f.child_count > 0), i.folder.is_some())));
         url = page.next;
     }
-    out.sort_by_key(|(n, _)| n.to_lowercase());
+    out.sort_by_key(|(n, ..)| n.to_lowercase());
     Ok(out)
 }
 

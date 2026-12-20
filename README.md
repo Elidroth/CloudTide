@@ -33,7 +33,7 @@ CloudTide kendi Azure uygulama kaydıyla gelir (client ID gizli bir bilgi değil
 3. **Authentication → Add a platform → Mobile and desktop applications** → `http://localhost`
 4. **Authentication → Allow public client flows: Yes**
 5. **API permissions**: Microsoft Graph → `Files.ReadWrite`, `offline_access` (delegated)
-6. **Application (client) ID**'yi **Ayarlar → Microsoft uygulama kaydı** alanına yazın ya da `CLOUDTIDE_CLIENT_ID` ortam değişkeniyle verin.
+6. **Application (client) ID**'yi `CLOUDTIDE_CLIENT_ID` ortam değişkeniyle verin.
 
 ## iCloud Drive
 

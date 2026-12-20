@@ -171,7 +171,7 @@ impl Scope {
     pub(crate) fn contains(&self, path: &str, dir: bool) -> bool {
         let path = path.to_lowercase();
         if !dir && !path.contains('/') {
-            return self.root_files != Want::Off;
+            return self.rule(&path).unwrap_or(self.root_files) != Want::Off; // a root file may have its own rule
         }
         // A folder that only holds a selected subfolder is kept as the way there.
         self.rule(&path).is_some_and(|w| w != Want::Off) || (dir && self.below(&path, true))
@@ -668,10 +668,6 @@ fn conflict_name(path: &str) -> String {
 /// "Tam yeniden eşitleme": the next pass lists the whole drive again and
 /// re-compares every file. What was synced is remembered, so nothing is
 /// downloaded or deleted just because of this.
-pub fn forget_remote(db: &Path) -> Result<()> {
-    Db::open(db)?.clear_remote()
-}
-
 // ---------- the pass ----------
 
 impl Job {
@@ -1218,6 +1214,11 @@ mod tests {
         assert!(s.contains("docs", true) && s.contains("Docs/x/y.txt", false));
         assert!(!s.contains("readme.txt", false) && !s.contains("Other/a", false));
         assert!(Scope::new(Vec::<(String, bool)>::new(), true).contains("readme.txt", false));
+        // A root file can have its own setting, over the one for all root files.
+        let s = Scope::new([("Notlar.txt", Want::On), ("büyük.iso", Want::Off), ("Kitap.pdf", Want::OnDemand)], Want::On);
+        assert!(s.contains("notlar.txt", false) && !s.contains("Büyük.iso", false) && s.contains("diğer.txt", false));
+        assert!(s.on_demand("Kitap.pdf") && !s.on_demand("Notlar.txt"));
+        assert!(Scope::new([("tek.txt", true)], false).contains("tek.txt", false));
         // "İsteğe bağlı" is synced too, as placeholders.
         let s = Scope::new([("Arşiv", Want::OnDemand), ("Arşiv/Güncel", Want::On)], Want::OnDemand);
         assert!(s.contains("Arşiv/eski.zip", false) && s.on_demand("Arşiv/eski.zip") && !s.on_demand("Arşiv/Güncel/a.txt"));
