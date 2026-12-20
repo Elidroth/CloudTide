@@ -184,4 +184,4 @@ Proje beta aşamasında ve şu an kendi bilgisayarımda deniyorum. Hata bulursan
 
 ## Lisans
 
-Henüz seçilmedi.
+CloudTide, [GNU Genel Kamu Lisansı v3.0](LICENSE) (GPL-3.0-or-later) ile dağıtılır. Kullanabilir, değiştirebilir ve dağıtabilirsiniz; değiştirilmiş bir sürümü dağıtırsanız kaynak kodunu da aynı lisansla paylaşmanız gerekir.
