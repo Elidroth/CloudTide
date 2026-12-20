@@ -4,11 +4,11 @@
 
 ![CloudTide genel bakış](docs/images/overview.png)
 
-## Neden yazdım?
+## Neden?
 
 Uzun süre hazır bir eşitleme uygulaması kullandım. En büyük derdim, eşitlemeyi **durduramamaktı**: büyük bir yükleme başladığında ya bitmesini bekliyordum ya da uygulamayı kapatıyordum. Bağlantım yavaşken, toplantıdayken ya da sadece o an ağı başka bir şeye ayırmak istediğimde elimde bir düğme yoktu.
 
-CloudTide'ı bu yüzden yazdım. Burada duraklat düğmesi gerçekten duraklatıyor: ağ trafiği o saniye kesiliyor, yarım kalan dosya kaldığı yerden devam ediyor. Bunun üstüne her gün işime yarayacak şeyleri ekledim: hız sınırı, eşitleme saatleri, klasör bazında seçim ve dosyaları diskte yer kaplamadan "online" tutabilmek.
+CloudTide'ı bu yüzden geliştridim. Burada duraklat düğmesi gerçekten duraklatıyor: ağ trafiği o saniye kesiliyor, yarım kalan dosya kaldığı yerden devam ediyor. Bunun üstüne her gün işime yarayacak şeyleri ekledim: hız sınırı, eşitleme saatleri, klasör bazında seçim ve dosyaları diskte yer kaplamadan "online" tutabilmek.
 
 Rust ve Tauri ile yazıldı. Arka planda sessizce çalışıyor ve sistem tepsisinde duruyor.
 
