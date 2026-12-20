@@ -132,6 +132,8 @@ struct AppState {
     /// What the sync is doing right now; empty when idle.
     /// What each account's sync is doing right now ("label: text"); absent when idle.
     busy: Mutex<BTreeMap<&'static str, String>>,
+    /// Transfers of each account's running pass.
+    progress: Mutex<BTreeMap<&'static str, sync_core::sync::Progress>>,
     /// "Şimdi eşitle" wakes the sync loop.
     wake: tokio::sync::Notify,
     /// Cloud folder connections of accounts with "İsteğe bağlı" folders;
@@ -691,9 +693,13 @@ async fn sync_account(app: &AppHandle, s: &AppState, cfg: &Config, key: &'static
         }
         Event::Done(t) => s.log(format!("{label}: {t}")),
         Event::Failed(t) => s.log(format!("{label}: HATA {t}")),
+        Event::Progress(p) => {
+            s.progress.lock().unwrap().insert(key, p);
+        }
     };
     let result = job.run(&on).await;
     s.busy.lock().unwrap().remove(key);
+    s.progress.lock().unwrap().remove(key);
     match result {
         Ok(r) => {
             if !r.stopped {
@@ -737,6 +743,7 @@ struct Tick {
     accounts: BTreeMap<&'static str, (u64, u64)>,
     /// What each busy account is doing.
     working: BTreeMap<&'static str, String>,
+    progress: BTreeMap<&'static str, sync_core::sync::Progress>,
 }
 
 /// Once a second: apply the schedule window and send the speed sample.
@@ -780,7 +787,7 @@ async fn ticker(app: AppHandle) {
             let l = last_acct.insert(k, t).unwrap_or(t);
             accounts.insert(*k, (t.0 - l.0, t.1 - l.1));
         }
-        let _ = app.emit("tick", Tick { up: now.0 - last.0, down: now.1 - last.1, state, busy, accounts, working });
+        let _ = app.emit("tick", Tick { up: now.0 - last.0, down: now.1 - last.1, state, busy, accounts, working, progress: s.progress.lock().unwrap().clone() });
         last = now;
     }
 }
@@ -870,6 +877,7 @@ fn main() {
                 io,
                 log: Mutex::new(Vec::new()),
                 busy: Mutex::default(),
+                progress: Mutex::default(),
                 wake: tokio::sync::Notify::new(),
                 providers: Mutex::default(),
                 icloud: Mutex::default(),

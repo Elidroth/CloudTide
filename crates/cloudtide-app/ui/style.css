@@ -246,3 +246,7 @@ details[open].card > summary .chev { transform: rotate(180deg); }
 .choice.on { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus) inset; }
 .choice:disabled { opacity: .5; cursor: default; }
 .choice .i { width: 26px; height: 26px; color: var(--accent); }
+.st-prog { margin-top: 10px; }
+.st-prog .bar.big { margin-top: 0; }
+.st-prog-t { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.st-prog-t #st-eta { margin-left: auto; color: var(--text); }

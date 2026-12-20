@@ -259,13 +259,19 @@ fn read(p: &Path) -> String {
 
 async fn run(j: &Job) -> Report {
     let errors = Mutex::new(Vec::new());
-    let on = |e: sync_core::sync::Event| {
-        if let sync_core::sync::Event::Failed(m) = e {
-            errors.lock().unwrap().push(m);
-        }
+    let last = Mutex::new(None);
+    let on = |e: sync_core::sync::Event| match e {
+        sync_core::sync::Event::Failed(m) => errors.lock().unwrap().push(m),
+        sync_core::sync::Event::Progress(p) => *last.lock().unwrap() = Some(p),
+        _ => {}
     };
     let r = j.run(&on).await.unwrap();
     assert!(errors.lock().unwrap().is_empty(), "{:?}", errors.lock().unwrap());
+    // A finished pass has moved every file and byte it planned, and counted each transfer once.
+    if let (Some(p), false) = (*last.lock().unwrap(), r.stopped) {
+        assert_eq!((p.done_files, p.done_bytes), (p.files, p.bytes), "{p:?}");
+        assert_eq!(p.files as usize, r.downloaded + r.uploaded + r.conflicts, "{p:?} {r:?}");
+    }
     r
 }
 

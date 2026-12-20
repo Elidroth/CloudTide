@@ -14,6 +14,7 @@ const ACCOUNTS = { onedrive: "OneDrive", onedrive_business: "OneDrive İş", icl
 const ACCOUNT_ICON = { onedrive: "cloud", onedrive_business: "briefcase", icloud: "apple" };
 // Which account the sync is working on ("OneDrive İş: ..." / "OneDrive: ..." / "iCloud: ...").
 let working = {};          // account -> what its sync is doing ("label: text"), from the tick
+let progress = {};         // account -> files and bytes of its running pass, from the tick
 // How the backend starts each account's log and status lines.
 const LOG_PREFIX = { onedrive: "OneDrive: ", onedrive_business: "OneDrive İş: ", icloud: "iCloud: " };
 const isAcct = (v) => v in ACCOUNTS;
@@ -271,6 +272,10 @@ function statusCard() {
       <span class="st-icon" id="st-icon"></span>
       <div class="txt"><div class="t" id="st-title"></div><div class="d" id="st-desc"></div></div>
       <div class="ctrl"><button class="btn" data-act="sync-now">${ic("sync")}${t("Şimdi eşitle")}</button><button class="btn" id="st-btn" data-act="toggle-pause"></button></div>
+    </div>
+    <div class="st-prog" id="st-prog" hidden>
+      <div class="bar big"><i id="st-bar"></i></div>
+      <div class="st-prog-t"><span id="st-done"></span><span id="st-left"></span><span id="st-eta"></span></div>
     </div></div>`;
 }
 
@@ -585,12 +590,42 @@ function updateLive() {
   if (++updateLive.n % 3 === 0) loadLog();
   $("#st-btn").innerHTML = running ? ic("pause") + t("Tümünü duraklat") : ic("play") + t("Sürdür");
   const data = acct ? acctSamples[acct] : samples;
+  showProgress(acct ? progress[acct] : Object.values(progress).reduce((a, p) => ({
+    files: a.files + p.files, bytes: a.bytes + p.bytes, done_files: a.done_files + p.done_files, done_bytes: a.done_bytes + p.done_bytes,
+  }), { files: 0, bytes: 0, done_files: 0, done_bytes: 0 }), data);
   const last = data[data.length - 1] || { up: 0, down: 0 };
   $("#sp-up").textContent = fmtSpeed(last.up);
   $("#sp-down").textContent = fmtSpeed(last.down);
 }
 
 updateLive.n = 0;
+
+// Files and bytes of the running pass, and when it should finish at the recent speed.
+function showProgress(p, data) {
+  const box = $("#st-prog");
+  box.hidden = !p || !p.files || p.done_files >= p.files;
+  if (box.hidden) return;
+  const num = (n) => n.toLocaleString(LOCALE[lang()]);
+  $("#st-bar").style.width = (p.bytes ? (p.done_bytes / p.bytes) * 100 : (p.done_files / p.files) * 100) + "%";
+  $("#st-done").textContent = t("{d} / {n} dosya · {db} / {nb}", { d: num(p.done_files), n: num(p.files), db: fmtBytes(p.done_bytes), nb: fmtBytes(p.bytes) });
+  const leftBytes = Math.max(0, p.bytes - p.done_bytes);
+  $("#st-left").textContent = t("Kalan: {n} dosya, {b}", { n: num(p.files - p.done_files), b: fmtBytes(leftBytes) });
+  // The last 30 s smooth out the gaps between files; finished files only, so it errs a little late.
+  const recent = data.slice(-30);
+  const speed = recent.reduce((a, s) => a + s.up + s.down, 0) / Math.max(1, recent.length);
+  let eta;
+  if (state !== "running") eta = t("Tahmini bitiş: duraklatıldı");
+  else if (speed < 1024) eta = t("Tahmini bitiş: hesaplanıyor…");
+  else {
+    const sec = leftBytes / speed, end = new Date(Date.now() + sec * 1000);
+    const m = Math.round(sec / 60), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+    const span = m < 1 ? t("1 dk'dan az") : [d && t("{n} gün", { n: d }), h && t("{n} sa", { n: h }), (!d && mm) && t("{n} dk", { n: mm })].filter(Boolean).join(" ");
+    const clock = end.toLocaleTimeString(LOCALE[lang()], { hour: "2-digit", minute: "2-digit" });
+    const day = end.toDateString() === new Date().toDateString() ? "" : end.toLocaleDateString(LOCALE[lang()], { day: "numeric", month: "short" }) + " ";
+    eta = t("Tahmini bitiş: ~{span} ({at})", { span, at: day + clock });
+  }
+  $("#st-eta").textContent = eta;
+}
 
 // The backend sends one sample a second; the graph is redrawn every frame
 // and slides between samples, so it moves smoothly instead of jumping.
@@ -1028,6 +1063,7 @@ listen("config-changed", async () => { cfg = await invoke("get_config"); render(
     samples.push({ up: e.payload.up, down: e.payload.down });
     if (samples.length > MAX_SAMPLES) samples.shift();
     working = e.payload.working || {};
+    progress = e.payload.progress || {};
     for (const [k, [up, down]] of Object.entries(e.payload.accounts || {})) {
       const list = acctSamples[k];
       if (!list) continue;

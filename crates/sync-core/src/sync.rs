@@ -216,6 +216,16 @@ pub enum Event {
     /// A finished change, worth a line in the activity log.
     Done(String),
     Failed(String),
+    /// Files to transfer in this pass and how many are finished (failed ones count as finished).
+    Progress(Progress),
+}
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct Progress {
+    pub files: u64,
+    pub bytes: u64,
+    pub done_files: u64,
+    pub done_bytes: u64,
 }
 
 #[derive(Default, Debug, PartialEq)]
@@ -766,6 +776,26 @@ impl Job {
             }
             _ => true,
         });
+        // Bytes each transfer moves; placeholders and the rest move none worth counting.
+        let weight = |a: &Act| match a {
+            Act::Download(r) if !self.scope.on_demand(&r.path) => Some(r.size),
+            Act::Upload(l) => Some(l.size),
+            Act::Conflict(l, r) => Some(l.size + r.size),
+            _ => None,
+        };
+        let total = acts.iter().filter_map(|(_, a)| weight(a)).fold(Progress::default(), |p, b| Progress { files: p.files + 1, bytes: p.bytes + b, ..p });
+        let progress = std::sync::Mutex::new(total);
+        let finish = |w: Option<u64>| {
+            if let Some(b) = w {
+                let mut p = progress.lock().unwrap();
+                p.done_files += 1;
+                p.done_bytes += b;
+                on(Event::Progress(*p));
+            }
+        };
+        if total.files > 0 {
+            on(Event::Progress(total));
+        }
         let (files, rest): (Vec<_>, Vec<_>) = acts.into_iter().partition(|(_, a)| a.phase() == 3);
         let (before, after): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(_, a)| a.phase() < 3);
         for (key, act) in before {
@@ -781,7 +811,11 @@ impl Job {
                 let db = &db;
                 async move {
                     let (mut gate, mut r) = (self.ctl.gate(), Report::default());
+                    let w = weight(&act);
                     let go = self.step(db, &key, act, &mut gate, on, &mut r).await;
+                    if go {
+                        finish(w);
+                    }
                     (go, r)
                 }
             })
@@ -795,9 +829,11 @@ impl Job {
             return Ok(report);
         }
         for (key, act) in after {
+            let w = weight(&act);
             if !self.step(&db, &key, act, &mut gate, on, &mut report).await {
                 break;
             }
+            finish(w);
         }
         Ok(report)
     }
