@@ -34,12 +34,12 @@ enum Auth {
 
 impl Drive {
     pub fn account(kind: Kind) -> Self {
-        Self { graph: onedrive::GRAPH.into(), auth: Auth::Account(kind), http: reqwest::Client::new() }
+        Self { graph: onedrive::GRAPH.into(), auth: Auth::Account(kind), http: crate::http().build().expect("http client") }
     }
 
     /// A fixed token against any Graph URL; tests use a fake server.
     pub fn fixed(graph: &str, token: &str) -> Self {
-        Self { graph: graph.into(), auth: Auth::Fixed(token.into()), http: reqwest::Client::new() }
+        Self { graph: graph.into(), auth: Auth::Fixed(token.into()), http: crate::http().build().expect("http client") }
     }
 
     async fn token(&self) -> Result<String> {
@@ -428,7 +428,22 @@ impl Db {
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d)?;
         }
-        let c = Connection::open(path)?;
+        let mut c = Connection::open(path)?;
+        // A damaged file (power cut, disk fault) would fail or hang every pass:
+        // keep it aside and start over. With no history nothing is deleted on
+        // either side; the next pass lists the cloud and compares afresh.
+        let ok: String = c.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).unwrap_or_default();
+        if ok != "ok" {
+            drop(c);
+            for ext in ["db", "db-wal", "db-shm"] {
+                let (from, to) = (path.with_extension(ext), path.with_extension(format!("{ext}.bozuk")));
+                let _ = std::fs::remove_file(&to);
+                if from.exists() {
+                    std::fs::rename(&from, &to).with_context(|| format!("bozuk eşitleme kaydı kenara alınamadı: {}", from.display()))?;
+                }
+            }
+            c = Connection::open(path)?;
+        }
         c.execute_batch(
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS remote(id TEXT PRIMARY KEY, parent TEXT, name TEXT, kind INTEGER, size INTEGER, tag TEXT, mtime INTEGER);
@@ -693,7 +708,7 @@ impl Job {
         on(Event::Busy(format!("{}'daki değişiklikler alınıyor", self.drive.name())));
         let remote = match &self.drive {
             Cloud::OneDrive(d) => {
-                if !self.pull(d, &db, &mut gate).await? {
+                if !self.pull(d, &db, &mut gate, on).await? {
                     report.stopped = true;
                     return Ok(report);
                 }
@@ -808,12 +823,13 @@ impl Job {
     }
 
     /// Reads OneDrive changes into the database. `false` when stopped.
-    async fn pull(&self, drive: &Drive, db: &Db, gate: &mut Gate) -> Result<bool> {
+    async fn pull(&self, drive: &Drive, db: &Db, gate: &mut Gate, on: &(dyn Fn(Event) + Send + Sync)) -> Result<bool> {
         let start = format!(
             "{}/me/drive/root/delta?$select=id,name,parentReference,file,folder,root,deleted,package,remoteItem,size,cTag,eTag,fileSystemInfo,lastModifiedDateTime",
             drive.graph
         );
         let mut url = db.meta("delta")?.unwrap_or_else(|| start.clone());
+        let mut seen = 0;
         loop {
             if gate.checkpoint().await.is_err() {
                 return Ok(false);
@@ -835,6 +851,9 @@ impl Job {
             }
             let page: Page = resp.error_for_status().context("OneDrive değişiklik listesi")?.json().await?;
             db.apply_delta(&page.value)?;
+            // A first listing of a big drive takes many minutes: show it moving.
+            seen += page.value.len();
+            on(Event::Busy(format!("{}'daki değişiklikler alınıyor ({seen} öğe)", self.drive.name())));
             match (page.next, page.delta) {
                 (Some(next), _) => url = next,
                 (None, Some(d)) => {
@@ -1116,6 +1135,16 @@ fn pct(done: u64, total: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn damaged_state_file_is_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("onedrive.db");
+        std::fs::write(&path, vec![0x55u8; 8192]).unwrap();
+        let db = super::Db::open(&path).unwrap();
+        assert!(db.base().unwrap().is_empty());
+        assert!(dir.path().join("onedrive.db.bozuk").exists());
+    }
+
     use super::*;
 
     /// Syncs every folder these tests use.

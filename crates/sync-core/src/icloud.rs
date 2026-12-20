@@ -278,7 +278,7 @@ pub enum Step {
 static PENDING: Mutex<Option<Auth>> = Mutex::new(None);
 
 fn http() -> reqwest::Client {
-    reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().expect("http client")
+    crate::http().redirect(reqwest::redirect::Policy::none()).build().expect("http client")
 }
 
 /// Signs in with Apple ID and password. Apple usually asks for a code next.

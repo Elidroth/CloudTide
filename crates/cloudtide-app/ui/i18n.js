@@ -4,6 +4,7 @@ const LANGS = [["en", "English"], ["tr", "Türkçe"], ["de", "Deutsch"], ["fr", 
 const COLS = { en: 0, de: 1, fr: 2, it: 3, pt: 4 };
 
 const TEXT = {
+  "{x} içindeki değişiklikler alınıyor ({n} öğe)": ["Getting changes from {x} ({n} items)", "Änderungen von {x} werden abgerufen ({n} Elemente)", "Récupération des modifications de {x} ({n} éléments)", "Recupero delle modifiche da {x} ({n} elementi)", "Obtendo alterações de {x} ({n} itens)"],
   "{n} silinen dosya onay bekliyor": ["{n} deleted files waiting for you", "{n} gelöschte Dateien warten auf Sie", "{n} fichiers supprimés en attente", "{n} file eliminati in attesa", "{n} arquivos excluídos aguardando"],
   "ve {n} dosya daha": ["and {n} more files", "und {n} weitere Dateien", "et {n} autres fichiers", "e altri {n} file", "e mais {n} arquivos"],
   "Yalnızca bilgisayardan sil": ["Delete from this computer only", "Nur von diesem Computer löschen", "Supprimer seulement de cet ordinateur", "Elimina solo da questo computer", "Excluir só deste computador"],
@@ -254,6 +255,7 @@ function t(tr, vars) {
 // Lines from the sync engine come in Turkish; these patterns map them to the
 // keys above. A line no pattern knows is shown as it came.
 const ENGINE = [
+  [/^(.+)'(?:da|de|ta|te)ki değişiklikler alınıyor \((\d+) öğe\)$/, (m) => t("{x} içindeki değişiklikler alınıyor ({n} öğe)", { x: m[1], n: m[2] })],
   [/^(\d+) dosya bu bilgisayardan silindi, ne yapılacağı soruluyor$/, (m) => t("Bu bilgisayardan silindi, soruluyor: {n} dosya", { n: m[1] })],
   [/^(\d+) dosya buluttan da silinecek$/, (m) => t("{n} dosya buluttan da silinecek", { n: m[1] })],
   [/^(\d+) dosya yalnızca bu bilgisayardan silindi, online kalıyor$/, (m) => t("{n} dosya yalnızca bu bilgisayardan silindi, online kalıyor", { n: m[1] })],

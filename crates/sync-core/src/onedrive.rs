@@ -87,7 +87,7 @@ pub async fn sign_in(kind: Kind, open: impl FnOnce(&str)) -> Result<String> {
     if let Some(token) = saved_token(kind).await? {
         return Ok(token);
     }
-    let t = browser_login(&reqwest::Client::new(), kind, &client_id()?, open).await?;
+    let t = browser_login(&crate::http().build().expect("http client"), kind, &client_id()?, open).await?;
     if let Some(r) = &t.refresh_token {
         kind.vault()?.set_password(r)?;
     }
@@ -107,7 +107,7 @@ pub async fn saved_token(kind: Kind) -> Result<Option<String>> {
     let Ok(saved) = vault.get_password() else { return Ok(None) };
     let id = client_id()?;
     let form = [("grant_type", "refresh_token"), ("client_id", &id), ("refresh_token", &saved), ("scope", SCOPE)];
-    match token_request(&reqwest::Client::new(), kind, &form).await {
+    match token_request(&crate::http().build().expect("http client"), kind, &form).await {
         Ok(Token { access_token: Some(access), refresh_token, .. }) => {
             if let Some(r) = refresh_token {
                 vault.set_password(&r)?; // Microsoft rotates it on every use
@@ -266,7 +266,7 @@ pub async fn folders(graph: &str, token: &str, path: &str) -> Result<Vec<(String
         #[serde(rename = "@odata.nextLink")]
         next: Option<String>,
     }
-    let http = reqwest::Client::new();
+    let http = crate::http().build().expect("http client");
     let mut url = Some(format!("{}?$select=name,folder&$top=200", path_url(graph, path, "children")));
     let mut out = Vec::new();
     while let Some(u) = url {
@@ -289,7 +289,7 @@ pub async fn quota(graph: &str, token: &str) -> Result<(u64, u64)> {
     struct Drive {
         quota: Quota,
     }
-    let d: Drive = reqwest::Client::new()
+    let d: Drive = crate::http().build().expect("http client")
         .get(format!("{graph}/me/drive?$select=quota"))
         .bearer_auth(token)
         .send()
@@ -345,7 +345,7 @@ pub struct OneDriveTarget {
 impl OneDriveTarget {
     pub fn new(token: String, remote: &str, total: u64, session_file: PathBuf, ctl: SyncControl) -> Self {
         Self {
-            http: reqwest::Client::new(),
+            http: crate::http().build().expect("http client"),
             graph: GRAPH.into(),
             token,
             remote: remote.trim_matches('/').into(),
