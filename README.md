@@ -35,6 +35,8 @@ cd crates/cloudtide-app
 cargo tauri build               # target/release/bundle/nsis/*-setup.exe
 ```
 
+Beta paketi: `powershell -File scripts\build-beta.ps1`. Sürümü derleme anına göre `0.1.0-beta.<yyyyMMddHHmm>` yapar (uygulamada `0.1b · tarih saat` görünür) ve kurulum dosyasını `dist\CloudTide_0.1b_<tarih-saat>\` klasörüne koyar.
+
 ### Yeni sürüm yayınlama
 
 Güncellemeler bir imzalama anahtarıyla imzalanır; uygulama yalnızca bu anahtarla imzalı sürümleri kurar. Açık anahtar `tauri.conf.json` içindedir, gizli anahtar depoda **yoktur**.

@@ -75,11 +75,17 @@ const fmtSpeed = (n) => fmtBytes(n) + t("/sn");
 const limitText = (k) => (k > 0 ? fmtSpeed(k * 1024) : t("sınırsız"));
 const STATE_TEXT = { running: "Eşitleme açık", paused: "Duraklatıldı", schedule: "Eşitleme saatleri dışında" };
 
+// Beta builds are 0.1.0-beta.<yyyyMMddHHmm>; shown as "0.1b · 20.12.2026 15:30".
+function fmtVersion(v) {
+  const m = /^(\d+)\.(\d+)\.\d+-beta\.(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(v);
+  return m ? `${m[1]}.${m[2]}b · ${m[5]}.${m[4]}.${m[3]} ${m[6]}:${m[7]}` : v;
+}
+
 // Status bar notice for a found update; a click installs it.
 function showUpdate() {
   const el = $("#s-update");
   el.hidden = !update;
-  if (update) el.textContent = t("Yeni sürüm {v} · Güncelle", { v: update.version });
+  if (update) el.textContent = t("Yeni sürüm {v} · Güncelle", { v: fmtVersion(update.version) });
 }
 
 // ---------- files deleted here: ask what to do ----------
@@ -293,7 +299,7 @@ function settings() {
     </div>
     <div class="card"><h2>${ic("download")}${t("Güncellemeler")}</h2>
       ${row(t("Otomatik denetle"), t("Günde bir kez yeni sürüm olup olmadığına bakar; kurmadan önce sorar."), sw("auto_update"))}
-      ${row(t("Sürüm {v}", { v: version }), update ? t("Yeni sürüm hazır: {v}", { v: update.version }) : t("Yeni sürümler GitHub'dan imzalı olarak indirilir."),
+      ${row(t("Sürüm {v}", { v: version }), update ? t("Yeni sürüm hazır: {v}", { v: fmtVersion(update.version) }) : t("Yeni sürümler GitHub'dan imzalı olarak indirilir."),
         update ? `<button class="btn primary" data-act="update-install">${t("Güncelle ve yeniden başlat")}</button>` : `<button class="btn" data-act="update-check">${t("Güncellemeleri denetle")}</button>`)}
     </div>
     <div class="note">CloudTide ${version} · ${t("Ayar dosyası: {path}", { path: "%APPDATA%\\CloudTide\\config.json" })}</div>`;
@@ -945,7 +951,7 @@ listen("config-changed", async () => { cfg = await invoke("get_config"); render(
 
 (async () => {
   cfg = await invoke("get_config");
-  version = await window.__TAURI__.app.getVersion();
+  version = fmtVersion(await window.__TAURI__.app.getVersion());
   applyTheme();
   await render();
   await listen("ask-delete", async () => { if (await loadAsks()) openAsk(); });
