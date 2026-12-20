@@ -45,7 +45,8 @@
           "Italian",
           "Portuguese"
         ],
-        "displayLanguageSelector": true
+        "displayLanguageSelector": true,
+        "installerHooks": "installer-hooks.nsh"
       }
     }
   },

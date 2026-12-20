@@ -779,7 +779,31 @@ async fn ticker(app: AppHandle) {
     }
 }
 
+/// Run by the uninstaller when its "delete the application data" box is
+/// ticked: settings, sync state, saved sign-ins and cloud folder
+/// registrations go. The synced files themselves stay where they are.
+fn purge() {
+    for (_, kind, label) in ONEDRIVES {
+        let _ = onedrive::sign_out(kind);
+        let _ = ondemand::unregister(label);
+    }
+    let _ = icloud::sign_out();
+    let _ = ondemand::unregister("iCloud");
+    if let Ok(d) = std::env::var("APPDATA") {
+        let _ = std::fs::remove_dir_all(PathBuf::from(d).join("CloudTide"));
+    }
+    // This folder may be the install folder too: the uninstaller removes the programs.
+    let Ok(d) = std::env::var("LOCALAPPDATA") else { return };
+    let Ok(items) = std::fs::read_dir(PathBuf::from(d).join("cloudtide")) else { return };
+    for p in items.flatten().map(|e| e.path()).filter(|p| p.extension().is_none_or(|x| x != "exe")) {
+        let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+    }
+}
+
 fn main() {
+    if std::env::args().any(|a| a == "--purge") {
+        return purge();
+    }
     tauri::Builder::default()
         // A second copy would sync the same folders twice: show this one instead.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
