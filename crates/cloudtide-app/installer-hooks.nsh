@@ -1,4 +1,21 @@
-﻿; Uninstall (not an update): ask whether CloudTide's data goes too, unless the
+﻿!include WinVer.nsh
+
+; Declared before the installer's own sections, so it runs first: before the
+; WebView2 download and before anything is copied. CloudTide needs Windows 10
+; 1809 (build 17763) or later, for WebView2 and the Cloud Files API.
+Section -CloudTideNeedsWindows10
+  ${IfNot} ${AtLeastBuild} 17763
+    ${If} $LANGUAGE == 1055
+      MessageBox MB_OK|MB_ICONSTOP "CloudTide, Windows 10 (sürüm 1809 veya sonrası) ya da Windows 11 gerektirir. Kurulum yapılmadı." /SD IDOK
+    ${Else}
+      MessageBox MB_OK|MB_ICONSTOP "CloudTide needs Windows 10 (version 1809 or later) or Windows 11. Nothing was installed." /SD IDOK
+    ${EndIf}
+    SetErrorLevel 1
+    Quit
+  ${EndIf}
+SectionEnd
+
+; Uninstall (not an update): ask whether CloudTide's data goes too, unless the
 ; "Delete the application data" box is already ticked. On yes CloudTide removes
 ; its settings, sync state, saved sign-ins and cloud folder registrations itself
 ; (see --purge in src/main.rs). The synced files in the CloudTide folder stay.
