@@ -19,6 +19,8 @@ const LOG_PREFIX = { onedrive: "OneDrive: ", onedrive_business: "OneDrive İş: 
 const isAcct = (v) => v in ACCOUNTS;
 // The account a folder list belongs to: the wizard's while it is open, else the page's.
 const curAcct = () => ($("#overlay").classList.contains("show") ? W.acct : view);
+let asks = {};            // account -> files deleted here, waiting for an answer
+let ask = { acct: null, step: 0 };
 let update = null;        // newer release found: { version, notes }
 let version = "";         // this build's version
 let state = "running";   // from the backend tick
@@ -47,6 +49,9 @@ const ICON = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/>',
   pause: '<path d="M9 5v14M15 5v14"/>',
+  trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  off: '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
   download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
   play: '<path d="M7 5l12 7-12 7z"/>',
   open: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5H5V5h5"/>',
@@ -75,6 +80,49 @@ function showUpdate() {
   const el = $("#s-update");
   el.hidden = !update;
   if (update) el.textContent = t("Yeni sürüm {v} · Güncelle", { v: update.version });
+}
+
+// ---------- files deleted here: ask what to do ----------
+async function loadAsks() {
+  asks = await invoke("get_ask_delete");
+  const n = Object.values(asks).reduce((a, l) => a + l.length, 0);
+  const b = $("#s-ask");
+  b.hidden = !n;
+  b.textContent = t("{n} silinen dosya onay bekliyor", { n });
+  return n;
+}
+
+function openAsk() {
+  ask = { acct: Object.keys(asks).find((k) => asks[k].length), step: 0 };
+  if (!ask.acct) return $("#ask").classList.remove("show");
+  renderAsk();
+  $("#ask").classList.add("show");
+}
+
+function renderAsk() {
+  const files = asks[ask.acct], more = files.length - 8;
+  const list = files.slice(0, 8).map((p) => `<div class="row file">${ic("file")}<span class="name">${esc(p)}</span></div>`).join("")
+    + (more > 0 ? `<div class="note">${t("ve {n} dosya daha", { n: more })}</div>` : "");
+  const choice = (v, icon, title, note) => `<button class="choice" data-act="ask-${v}">${ic(icon)}<span><div class="t">${title}</div><div class="note">${note}</div></span></button>`;
+  const body = ask.step === 0
+    ? choice("local", "monitor", t("Yalnızca bilgisayardan sil"), t("Bulutta kalır."))
+      + choice("both", "trash", t("Her iki yerden sil"), t("{name} içinden de silinir; bulutun çöp kutusundan geri alınabilir.", { name: t(ACCOUNTS[ask.acct]) }))
+    : choice("online", "cloud", t("Online kalsın"), t("Gezgin'de bulut simgesiyle görünür, yer kaplamaz; açınca iner."))
+      + choice("off", "off", t("Eşitlemeden çıkar"), t("Bulutta kalır, bu bilgisayarda görünmez."));
+  $("#ask-box").innerHTML = `<div class="head"><h1 style="font-size:19px">${t("Bu bilgisayardan silinen dosyalar")}</h1>
+      <div class="sub">${t("{name} · {n} dosya. Seçiminize göre davranılacak.", { name: t(ACCOUNTS[ask.acct]), n: files.length })}</div></div>
+    <div class="body"><div class="folders" style="margin-bottom:14px">${list}</div>${body}</div>
+    <div class="foot">${ask.step ? `<button class="btn" data-act="ask-back">${t("Geri")}</button>` : "<span></span>"}<button class="btn" data-act="ask-later">${t("Sonra karar ver")}</button></div>`;
+}
+
+async function answerAsk(choice) {
+  try {
+    await invoke("answer_delete", { account: ask.acct, paths: asks[ask.acct], choice });
+  } catch (e) { return toast(e); }
+  if (choice !== "both") cfg = await invoke("get_config");
+  await loadAsks();
+  openAsk(); // the next account, if any
+  if (choice !== "both") render();
 }
 
 function toast(msg) {
@@ -778,6 +826,13 @@ const ACT = {
     try { await invoke("onedrive_sign_out", { account: view }); } catch (e) { toast(e); }
     cfg = await invoke("get_config"); delete quota[view]; delete folders[view]; render();
   },
+  "ask-open": () => openAsk(),
+  "ask-later": () => $("#ask").classList.remove("show"),
+  "ask-back": () => { ask.step = 0; renderAsk(); },
+  "ask-local": () => { ask.step = 1; renderAsk(); },
+  "ask-both": () => answerAsk("both"),
+  "ask-online": () => answerAsk("online"),
+  "ask-off": () => answerAsk("off"),
   "update-check": async (el) => {
     el.disabled = true;
     try {
@@ -893,6 +948,7 @@ listen("config-changed", async () => { cfg = await invoke("get_config"); render(
   version = await window.__TAURI__.app.getVersion();
   applyTheme();
   await render();
+  await listen("ask-delete", async () => { if (await loadAsks()) openAsk(); });
   await listen("update-available", (e) => { update = e.payload; showUpdate(); if (view === "settings") render(); });
   await listen("tick", (e) => {
     state = e.payload.state;

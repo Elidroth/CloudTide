@@ -196,6 +196,18 @@ pub struct Job {
     pub down: RateLimit,
     pub up_meter: Meter,
     pub down_meter: Meter,
+    /// Paths deleted here that the user agreed to delete in the cloud too.
+    /// Any other local delete is held and listed in `Report::ask_delete`.
+    pub delete_ok: Vec<String>,
+    /// Paths to compare afresh, so the cloud copy comes back (as a
+    /// placeholder where the path is "Online"): "delete only here".
+    pub refetch: Vec<String>,
+}
+
+/// `key` is `path` or inside it (both compared lower-case).
+fn under(key: &str, path: &str) -> bool {
+    let path = path.trim_matches('/').to_lowercase();
+    key == path || key.strip_prefix(&path).is_some_and(|r| r.starts_with('/'))
 }
 
 pub enum Event {
@@ -215,6 +227,8 @@ pub struct Report {
     pub conflicts: usize,
     pub failed: usize,
     pub stopped: bool,
+    /// Deleted here, still in the cloud, waiting for the user's answer.
+    pub ask_delete: Vec<String>,
 }
 
 impl Report {
@@ -719,11 +733,25 @@ impl Job {
             }
         }
 
+        for k in base.keys().filter(|k| self.refetch.iter().any(|p| under(k, p))).cloned().collect::<Vec<_>>() {
+            db.forget(&k)?;
+            base.remove(&k);
+        }
+
         on(Event::Busy("Yerel klasör taranıyor".into()));
         let (root, scope) = (self.local.clone(), self.scope.clone());
         let local = tokio::task::spawn_blocking(move || scan(&root, &scope)).await??;
 
-        let (files, rest): (Vec<_>, Vec<_>) = plan(&local, &remote, &base, &self.scope).into_iter().partition(|(_, a)| a.phase() == 3);
+        let mut acts = plan(&local, &remote, &base, &self.scope);
+        // A delete made here reaches the cloud only once the user says so.
+        acts.retain(|(k, a)| match a {
+            Act::DelRemote(r) if !self.delete_ok.iter().any(|p| under(k, p)) => {
+                report.ask_delete.push(r.path.clone());
+                false
+            }
+            _ => true,
+        });
+        let (files, rest): (Vec<_>, Vec<_>) = acts.into_iter().partition(|(_, a)| a.phase() == 3);
         let (before, after): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(_, a)| a.phase() < 3);
         for (key, act) in before {
             if !self.step(&db, &key, act, &mut gate, on, &mut report).await {

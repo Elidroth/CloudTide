@@ -243,6 +243,8 @@ fn job(server: &MockServer, local: &Path, db: &Path, ctl: SyncControl) -> Job {
         down: RateLimit::new(0),
         up_meter: Meter::default(),
         down_meter: Meter::default(),
+        delete_ok: Vec::new(),
+        refetch: Vec::new(),
     }
 }
 
@@ -282,7 +284,7 @@ async fn two_way_sync_with_deletes_and_conflicts() {
     let local = dir.path().join("OneDrive");
     write(&local.join("Docs/local.txt"), "local");
     std::fs::create_dir_all(local.join("Docs/emptydir")).unwrap();
-    let j = job(&server, &local, &dir.path().join("state.db"), SyncControl::new());
+    let mut j = job(&server, &local, &dir.path().join("state.db"), SyncControl::new());
 
     // First pass: both sides fill in; unselected folders stay out.
     let r = run(&j).await;
@@ -310,7 +312,24 @@ async fn two_way_sync_with_deletes_and_conflicts() {
     f.s.lock().unwrap().put("Docs/local.txt", b"edited on OneDrive", 1_700_000_600);
     write(&local.join("Docs/local.txt"), "edited here");
     let r = run(&j).await;
-    assert_eq!((r.deleted_remote, r.downloaded, r.uploaded, r.conflicts), (1, 1, 0, 1), "{r:?}");
+    // The local delete waits for the user; nothing comes back meanwhile.
+    assert_eq!((r.deleted_remote, r.downloaded, r.uploaded, r.conflicts), (0, 1, 0, 1), "{r:?}");
+    assert_eq!(r.ask_delete, ["Docs/a.txt"]);
+    assert!(f.s.lock().unwrap().get("Docs/a.txt").is_some() && !local.join("Docs/a.txt").exists());
+    assert_eq!(run(&j).await.ask_delete, ["Docs/a.txt"], "still asked on the next pass");
+
+    // "Delete only here, keep it": the cloud copy comes back.
+    j.refetch = vec!["Docs/a.txt".into()];
+    let r = run(&j).await;
+    assert_eq!((r.downloaded, r.ask_delete.len()), (1, 0), "{r:?}");
+    assert_eq!(read(&local.join("Docs/a.txt")), "remote a");
+    j.refetch.clear();
+
+    // "Delete in both places".
+    std::fs::remove_file(local.join("Docs/a.txt")).unwrap();
+    j.delete_ok = vec!["Docs/a.txt".into()];
+    let r = run(&j).await;
+    assert_eq!((r.deleted_remote, r.ask_delete.len()), (1, 0), "{r:?}");
     assert!(f.s.lock().unwrap().get("Docs/a.txt").is_none());
     assert_eq!(read(&local.join("Docs/sub/b.txt")), "bbb v2");
     assert_eq!(read(&local.join("Docs/local.txt")), "edited on OneDrive");

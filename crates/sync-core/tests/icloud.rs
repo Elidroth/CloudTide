@@ -193,7 +193,7 @@ async fn icloud_two_way_sync() {
     std::fs::create_dir_all(local.join("Docs/Alt")).unwrap();
     std::fs::write(local.join("Docs/yeni.txt"), "local new").unwrap();
     std::fs::write(local.join("Docs/Alt/x.txt"), "deep").unwrap();
-    let job = Job {
+    let mut job = Job {
         drive: Cloud::ICloud(Arc::new(Client::fixed(&server.uri()))),
         local: local.clone(),
         db: tmp.path().join("state.db"),
@@ -203,6 +203,8 @@ async fn icloud_two_way_sync() {
         down: RateLimit::new(0),
         up_meter: Meter::default(),
         down_meter: Meter::default(),
+        delete_ok: Vec::new(),
+        refetch: Vec::new(),
     };
 
     let r = run(&job).await;
@@ -224,6 +226,7 @@ async fn icloud_two_way_sync() {
     // An edit replaces the file; a local delete goes to iCloud's trash.
     std::fs::write(local.join("Docs/yeni.txt"), "edited locally").unwrap();
     std::fs::remove_file(local.join("Docs/şema.pdf")).unwrap();
+    job.delete_ok = vec!["Docs/şema.pdf".into()];
     let r = run(&job).await;
     assert_eq!((r.uploaded, r.deleted_remote), (1, 1), "{r:?}");
     let s = f.s.lock().unwrap();

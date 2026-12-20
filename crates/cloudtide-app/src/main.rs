@@ -139,6 +139,10 @@ struct AppState {
     providers: Mutex<BTreeMap<&'static str, ondemand::Provider>>,
     /// The iCloud session, shared so its cookies stay fresh across passes.
     icloud: Mutex<Option<std::sync::Arc<icloud::Client>>>,
+    /// Account -> files deleted here that wait for the user's answer.
+    ask_delete: Mutex<BTreeMap<String, Vec<String>>>,
+    /// Account -> answers not yet carried out: (delete in the cloud too, fetch again).
+    answers: Mutex<BTreeMap<String, (Vec<String>, Vec<String>)>>,
 }
 
 impl AppState {
@@ -263,6 +267,54 @@ fn save_config(app: AppHandle, s: State<AppState>, cfg: Config) -> R<()> {
     s.write(&cfg)?;
     s.apply_limits(&cfg);
     *s.cfg.lock().unwrap() = cfg;
+    Ok(())
+}
+
+#[tauri::command]
+fn get_ask_delete(s: State<AppState>) -> BTreeMap<String, Vec<String>> {
+    s.ask_delete.lock().unwrap().clone()
+}
+
+/// The user's answer for files deleted here: "both" deletes them in the
+/// cloud too; "online" keeps them there and back here as placeholders;
+/// "off" keeps them in the cloud and stops syncing them.
+#[tauri::command]
+fn answer_delete(s: State<AppState>, account: String, paths: Vec<String>, choice: String) -> R<()> {
+    if !ACCOUNTS.contains(&account.as_str()) {
+        return Err("Bilinmeyen hesap".into());
+    }
+    let mode = match choice.as_str() {
+        "both" => None,
+        "online" => Some(Mode::OnDemand),
+        "off" => Some(Mode::Off),
+        _ => return Err("Bilinmeyen seçim".into()),
+    };
+    if let Some(mode) = mode {
+        let mut cfg = s.cfg.lock().unwrap().clone();
+        let folders = &mut account_mut(&mut cfg, &account).folders;
+        for p in &paths {
+            folders.insert(p.clone(), mode);
+        }
+        s.write(&cfg)?;
+        *s.cfg.lock().unwrap() = cfg;
+    }
+    let mut answers = s.answers.lock().unwrap();
+    let (delete_ok, refetch) = answers.entry(account.clone()).or_default();
+    match mode {
+        None => delete_ok.extend(paths.iter().cloned()),
+        Some(Mode::OnDemand) => refetch.extend(paths.iter().cloned()),
+        _ => {}
+    }
+    drop(answers);
+    if let Some(list) = s.ask_delete.lock().unwrap().get_mut(&account) {
+        list.retain(|p| !paths.contains(p));
+    }
+    s.log(match choice.as_str() {
+        "both" => format!("{} dosya buluttan da silinecek", paths.len()),
+        "online" => format!("{} dosya yalnızca bu bilgisayardan silindi, online kalıyor", paths.len()),
+        _ => format!("{} dosya eşitlemeden çıkarıldı, bulutta kalıyor", paths.len()),
+    });
+    s.wake.notify_one();
     Ok(())
 }
 
@@ -569,14 +621,14 @@ async fn sync_loop(app: AppHandle) {
         let cfg = s.cfg.lock().unwrap().clone();
         let accounts = ONEDRIVES.iter().map(|&(k, kind, l)| (k, Some(kind), l)).chain([("icloud", None, "iCloud")]);
         // Accounts run side by side, so a long OneDrive pass does not hold iCloud back.
-        futures_util::future::join_all(accounts.map(|(key, kind, label)| sync_account(&s, &cfg, key, kind, label))).await;
+        futures_util::future::join_all(accounts.map(|(key, kind, label)| sync_account(&app, &s, &cfg, key, kind, label))).await;
         let wait = Duration::from_secs(u64::from(cfg.interval_min.max(1)) * 60);
         let _ = tokio::time::timeout(wait, s.wake.notified()).await;
     }
 }
 
 /// One pass over one account.
-async fn sync_account(s: &AppState, cfg: &Config, key: &'static str, kind: Option<Kind>, label: &'static str) {
+async fn sync_account(app: &AppHandle, s: &AppState, cfg: &Config, key: &'static str, kind: Option<Kind>, label: &'static str) {
     let acc = account(cfg, key);
     let io = &s.io[key];
     if !cfg.setup_done || !acc.connected || acc.local.is_empty() {
@@ -622,7 +674,11 @@ async fn sync_account(s: &AppState, cfg: &Config, key: &'static str, kind: Optio
         down: io.down.clone(),
         up_meter: io.up_meter.clone(),
         down_meter: io.down_meter.clone(),
+        delete_ok: Vec::new(),
+        refetch: Vec::new(),
     };
+    let mut job = job;
+    (job.delete_ok, job.refetch) = s.answers.lock().unwrap().get(key).cloned().unwrap_or_default();
     let on = |e: Event| match e {
         Event::Busy(t) => {
             s.busy.lock().unwrap().insert(key, format!("{label}: {t}"));
@@ -634,6 +690,17 @@ async fn sync_account(s: &AppState, cfg: &Config, key: &'static str, kind: Optio
     s.busy.lock().unwrap().remove(key);
     match result {
         Ok(r) => {
+            if !r.stopped {
+                // Carried out (or no longer needed): the answers are used up.
+                s.answers.lock().unwrap().remove(key);
+                let before = s.ask_delete.lock().unwrap().insert(key.into(), r.ask_delete.clone()).unwrap_or_default();
+                let new = r.ask_delete.iter().any(|p| !before.contains(p));
+                if new {
+                    s.log(format!("{label}: {} dosya bu bilgisayardan silindi, ne yapılacağı soruluyor", r.ask_delete.len()));
+                    let _ = app.emit("ask-delete", ());
+                    show_main(app);
+                }
+            }
             let parts: Vec<String> = [
                 (r.downloaded, "indirildi"),
                 (r.uploaded, "gönderildi"),
@@ -776,6 +843,8 @@ fn main() {
                 wake: tokio::sync::Notify::new(),
                 providers: Mutex::default(),
                 icloud: Mutex::default(),
+                ask_delete: Mutex::default(),
+                answers: Mutex::default(),
             };
             state.apply_limits(&cfg);
             state.log("CloudTide başlatıldı");
@@ -806,6 +875,8 @@ fn main() {
             sync_now,
             check_update,
             install_update,
+            get_ask_delete,
+            answer_delete,
         ])
         .run(tauri::generate_context!())
         .expect("CloudTide could not start");

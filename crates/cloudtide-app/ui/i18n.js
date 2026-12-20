@@ -4,6 +4,24 @@ const LANGS = [["en", "English"], ["tr", "Türkçe"], ["de", "Deutsch"], ["fr", 
 const COLS = { en: 0, de: 1, fr: 2, it: 3, pt: 4 };
 
 const TEXT = {
+  "{n} silinen dosya onay bekliyor": ["{n} deleted files waiting for you", "{n} gelöschte Dateien warten auf Sie", "{n} fichiers supprimés en attente", "{n} file eliminati in attesa", "{n} arquivos excluídos aguardando"],
+  "ve {n} dosya daha": ["and {n} more files", "und {n} weitere Dateien", "et {n} autres fichiers", "e altri {n} file", "e mais {n} arquivos"],
+  "Yalnızca bilgisayardan sil": ["Delete from this computer only", "Nur von diesem Computer löschen", "Supprimer seulement de cet ordinateur", "Elimina solo da questo computer", "Excluir só deste computador"],
+  "Bulutta kalır.": ["It stays in the cloud.", "Bleibt in der Cloud.", "Il reste dans le cloud.", "Resta nel cloud.", "Fica na nuvem."],
+  "Her iki yerden sil": ["Delete from both places", "An beiden Orten löschen", "Supprimer des deux côtés", "Elimina da entrambi", "Excluir dos dois lugares"],
+  "{name} içinden de silinir; bulutun çöp kutusundan geri alınabilir.": ["Also deleted from {name}; it can be restored from the cloud's recycle bin.", "Wird auch aus {name} gelöscht; aus dem Papierkorb der Cloud wiederherstellbar.", "Aussi supprimé de {name} ; récupérable dans la corbeille du cloud.", "Eliminato anche da {name}; recuperabile dal cestino del cloud.", "Também excluído do {name}; pode ser restaurado da lixeira da nuvem."],
+  "Online kalsın": ["Keep it online", "Online behalten", "Garder en ligne", "Mantieni online", "Manter online"],
+  "Gezgin'de bulut simgesiyle görünür, yer kaplamaz; açınca iner.": ["Shows in Explorer with a cloud icon, takes no space; downloads when opened.", "Erscheint im Explorer mit Wolkensymbol, belegt keinen Platz; wird beim Öffnen geladen.", "Visible dans l'Explorateur avec une icône de nuage, sans occuper d'espace ; téléchargé à l'ouverture.", "Visibile in Esplora file con l'icona nuvola, non occupa spazio; si scarica all'apertura.", "Aparece no Explorer com ícone de nuvem, sem ocupar espaço; baixa ao abrir."],
+  "Eşitlemeden çıkar": ["Stop syncing it", "Nicht mehr synchronisieren", "Ne plus synchroniser", "Non sincronizzare più", "Parar de sincronizar"],
+  "Bulutta kalır, bu bilgisayarda görünmez.": ["Stays in the cloud, no longer shown on this computer.", "Bleibt in der Cloud, auf diesem Computer nicht mehr sichtbar.", "Reste dans le cloud, n'apparaît plus sur cet ordinateur.", "Resta nel cloud, non compare più su questo computer.", "Fica na nuvem, não aparece mais neste computador."],
+  "Bu bilgisayardan silinen dosyalar": ["Files deleted from this computer", "Von diesem Computer gelöschte Dateien", "Fichiers supprimés de cet ordinateur", "File eliminati da questo computer", "Arquivos excluídos deste computador"],
+  "{name} · {n} dosya. Seçiminize göre davranılacak.": ["{name} · {n} files. CloudTide will do what you choose.", "{name} · {n} Dateien. CloudTide richtet sich nach Ihrer Wahl.", "{name} · {n} fichiers. CloudTide suivra votre choix.", "{name} · {n} file. CloudTide seguirà la tua scelta.", "{name} · {n} arquivos. O CloudTide seguirá sua escolha."],
+  "Geri": ["Back", "Zurück", "Retour", "Indietro", "Voltar"],
+  "Sonra karar ver": ["Decide later", "Später entscheiden", "Décider plus tard", "Decidi dopo", "Decidir depois"],
+  "Bu bilgisayardan silindi, soruluyor: {n} dosya": ["Deleted on this computer, asking what to do: {n} files", "Auf diesem Computer gelöscht, Rückfrage: {n} Dateien", "Supprimés sur cet ordinateur, question posée : {n} fichiers", "Eliminati su questo computer, in attesa di risposta: {n} file", "Excluídos neste computador, aguardando resposta: {n} arquivos"],
+  "{n} dosya buluttan da silinecek": ["{n} files will be deleted from the cloud too", "{n} Dateien werden auch in der Cloud gelöscht", "{n} fichiers seront aussi supprimés du cloud", "{n} file verranno eliminati anche dal cloud", "{n} arquivos serão excluídos também da nuvem"],
+  "{n} dosya yalnızca bu bilgisayardan silindi, online kalıyor": ["{n} files deleted from this computer only, kept online", "{n} Dateien nur auf diesem Computer gelöscht, bleiben online", "{n} fichiers supprimés de cet ordinateur seulement, gardés en ligne", "{n} file eliminati solo da questo computer, restano online", "{n} arquivos excluídos só deste computador, mantidos online"],
+  "{n} dosya eşitlemeden çıkarıldı, bulutta kalıyor": ["{n} files no longer synced, kept in the cloud", "{n} Dateien nicht mehr synchronisiert, bleiben in der Cloud", "{n} fichiers plus synchronisés, gardés dans le cloud", "{n} file non più sincronizzati, restano nel cloud", "{n} arquivos não sincronizados mais, mantidos na nuvem"],
   "Güncelleme indiriliyor: {v}": ["Downloading update: {v}", "Update wird geladen: {v}", "Téléchargement de la mise à jour : {v}", "Download dell'aggiornamento: {v}", "Baixando atualização: {v}"],
   "Yeni sürüm var: {v}": ["New version available: {v}", "Neue Version verfügbar: {v}", "Nouvelle version disponible : {v}", "Nuova versione disponibile: {v}", "Nova versão disponível: {v}"],
   "Güncellemeler": ["Updates", "Updates", "Mises à jour", "Aggiornamenti", "Atualizações"],
@@ -236,6 +254,10 @@ function t(tr, vars) {
 // Lines from the sync engine come in Turkish; these patterns map them to the
 // keys above. A line no pattern knows is shown as it came.
 const ENGINE = [
+  [/^(\d+) dosya bu bilgisayardan silindi, ne yapılacağı soruluyor$/, (m) => t("Bu bilgisayardan silindi, soruluyor: {n} dosya", { n: m[1] })],
+  [/^(\d+) dosya buluttan da silinecek$/, (m) => t("{n} dosya buluttan da silinecek", { n: m[1] })],
+  [/^(\d+) dosya yalnızca bu bilgisayardan silindi, online kalıyor$/, (m) => t("{n} dosya yalnızca bu bilgisayardan silindi, online kalıyor", { n: m[1] })],
+  [/^(\d+) dosya eşitlemeden çıkarıldı, bulutta kalıyor$/, (m) => t("{n} dosya eşitlemeden çıkarıldı, bulutta kalıyor", { n: m[1] })],
   [/^Güncelleme indiriliyor: (.*)$/, (m) => t("Güncelleme indiriliyor: {v}", { v: m[1] })],
   [/^Yeni sürüm var: (.*)$/, (m) => t("Yeni sürüm var: {v}", { v: m[1] })],
   [/^(.+)'(?:da|de|ta|te)ki değişiklikler alınıyor$/, (m) => t("{x} içindeki değişiklikler alınıyor", { x: m[1] })],
