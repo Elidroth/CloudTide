@@ -363,7 +363,8 @@ const T_UNLIMITED: usize = 5;
 const T_QUIT: usize = 6;
 const T_PAUSED: usize = 7;
 const T_SCHEDULE: usize = 8;
-const T_SYNCED: [&str; 6] = ["Everything is in sync", "Her şey eşitlendi", "Alles ist synchron", "Tout est synchronisé", "Tutto sincronizzato", "Tudo sincronizado"];
+const T_SYNCED: [&str; 6] = ["In sync", "Eşitlendi", "Synchron", "Synchronisé", "Sincronizzato", "Sincronizado"];
+const T_SYNCING: [&str; 6] = ["Syncing", "Eşitleniyor", "Wird synchronisiert", "Synchronisation", "Sincronizzazione", "A sincronizar"];
 
 fn tray_text(lang: &str, row: usize) -> &'static str {
     TRAY_TEXT[row][LANGS.iter().position(|l| *l == lang).unwrap_or(0)]
@@ -444,8 +445,8 @@ fn tray_action(app: &AppHandle, id: &str) {
 }
 
 /// Keeps the tray's pause text, limit ticks and tooltip in step.
-fn update_tray(app: &AppHandle, state: &str, busy: &str) {
-    let (Some(t), Some(icon)) = (app.try_state::<Tray>(), app.tray_by_id("main")) else { return };
+fn update_tray(app: &AppHandle, state: &str) {
+    let Some(t) = app.try_state::<Tray>() else { return };
     let (up, down, lang) = {
         let c = app.state::<AppState>().cfg.lock().unwrap().clone();
         (c.up_kbps, c.down_kbps, c.lang)
@@ -462,14 +463,41 @@ fn update_tray(app: &AppHandle, state: &str, busy: &str) {
     for (item, mb) in t.limits.iter().zip(TRAY_LIMITS) {
         let _ = item.set_checked(up == mb * 1024 && down == mb * 1024);
     }
-    // shortcut: the busy line comes from the engine in Turkish, translate it when the engine speaks other languages.
-    let what = match state {
-        "paused" => tx(T_PAUSED),
-        "schedule" => tx(T_SCHEDULE),
-        _ if busy.is_empty() => T_SYNCED[LANGS.iter().position(|l| *l == lang).unwrap_or(0)],
-        _ => busy,
-    };
-    let _ = icon.set_tooltip(Some(format!("CloudTide · {}", what.chars().take(100).collect::<String>())));
+}
+
+/// The tray tooltip: one line per connected account, its state and speeds.
+fn tray_tooltip(app: &AppHandle, state: &str, working: &BTreeMap<&'static str, String>, speeds: &BTreeMap<&'static str, (u64, u64)>) {
+    let Some(icon) = app.tray_by_id("main") else { return };
+    let cfg = app.state::<AppState>().cfg.lock().unwrap().clone();
+    let li = LANGS.iter().position(|l| *l == cfg.lang).unwrap_or(0);
+    let accounts = ONEDRIVES.iter().map(|a| (a.0, a.2)).chain([("icloud", "iCloud")]);
+    let mut lines = vec!["CloudTide".to_string()];
+    for (key, label) in accounts.filter(|(k, _)| account(&cfg, k).connected) {
+        let what = match state {
+            "paused" => TRAY_TEXT[T_PAUSED][li],
+            "schedule" => TRAY_TEXT[T_SCHEDULE][li],
+            _ if working.contains_key(key) => T_SYNCING[li],
+            _ => T_SYNCED[li],
+        };
+        let (up, down) = speeds.get(key).copied().unwrap_or_default();
+        lines.push(format!("{label}: {what} ↓{} ↑{}", speed_text(down, li), speed_text(up, li)));
+    }
+    // Windows shows at most 127 characters of a tray tooltip.
+    let text: String = lines.join("\n").chars().take(127).collect();
+    let _ = icon.set_tooltip(Some(text));
+}
+
+/// "3,5 MB/sn": the decimal mark and "per second" as the app's language writes them.
+fn speed_text(bytes: u64, lang: usize) -> String {
+    let units = ["B", "KB", "MB", "GB"];
+    let (mut v, mut i) = (bytes as f64, 0);
+    while v >= 1024.0 && i < units.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    let n = if i == 0 { format!("{v:.0}") } else { format!("{v:.1}") };
+    let n = if LANGS[lang] == "en" { n } else { n.replace('.', ",") };
+    format!("{n} {}/{}", units[i], if LANGS[lang] == "tr" { "sn" } else { "s" })
 }
 
 #[tauri::command]
@@ -758,7 +786,7 @@ struct Tick {
 async fn ticker(app: AppHandle) {
     let mut last = (0u64, 0u64);
     let mut last_acct: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
-    let mut shown = ("", String::new()); // what the tray shows
+    let mut shown = ""; // the state the tray menu shows
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let s = app.state::<AppState>();
@@ -783,11 +811,11 @@ async fn ticker(app: AppHandle) {
             _ => "paused",
         };
         let working: BTreeMap<&'static str, String> = s.busy.lock().unwrap().clone();
-        // The status bar and tray show one line; the first busy account's.
+        // The status bar shows one line; the first busy account's.
         let busy = working.values().next().cloned().unwrap_or_default();
-        if (state, &busy) != (shown.0, &shown.1) {
-            update_tray(&app, state, &busy);
-            shown = (state, busy.clone());
+        if state != shown {
+            update_tray(&app, state);
+            shown = state;
         }
         let mut accounts = BTreeMap::new();
         for (k, io) in &s.io {
@@ -795,6 +823,7 @@ async fn ticker(app: AppHandle) {
             let l = last_acct.insert(k, t).unwrap_or(t);
             accounts.insert(*k, (t.0 - l.0, t.1 - l.1));
         }
+        tray_tooltip(&app, state, &working, &accounts);
         let _ = app.emit("tick", Tick { up: now.0 - last.0, down: now.1 - last.1, state, busy, accounts, working, progress: s.progress.lock().unwrap().clone() });
         last = now;
     }
@@ -931,7 +960,15 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{ALL_DAY, allowed};
+    use super::{ALL_DAY, allowed, speed_text};
+
+    #[test]
+    fn tray_speed_text() {
+        assert_eq!(speed_text(0, 1), "0 B/sn");
+        assert_eq!(speed_text(3_670_016, 1), "3,5 MB/sn");
+        assert_eq!(speed_text(3_670_016, 0), "3.5 MB/s");
+        assert_eq!(speed_text(874_803, 2), "854,3 KB/s");
+    }
 
     #[test]
     fn weekly_schedule() {
