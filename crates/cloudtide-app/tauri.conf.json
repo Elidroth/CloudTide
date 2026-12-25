@@ -54,7 +54,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERBMzdEMDJENzE0RkU5ODcKUldTSDZVOXhMZEEzMnRvUXRicllCK0s1WmhYTytqVW9Wa3dVa1F3dUhmS0h2SDZ2d3EwcHp2dEkK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJGRTg1NUI0MzMzNEQ3OUYKUldTZjF6UXp0RlhvdjA0c0FVN1daYWp5eUc4RWlubnVhUDBJalpIdExTNjY1RlIvY2tkUmR1QnoK",
       "endpoints": [
         "https://github.com/Elidroth/CloudTide/releases/latest/download/latest.json"
       ],
