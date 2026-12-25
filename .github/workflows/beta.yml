@@ -1,0 +1,32 @@
+# Runs the tests on Windows and builds a signed beta installer. Publishes nothing:
+# the installer is attached to the run (Actions > beta > the run > Artifacts).
+# Start it by hand: Actions > beta > Run workflow.
+name: beta
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo test --locked
+      - name: Check the signing key
+        run: if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "TAURI_SIGNING_PRIVATE_KEY secret is missing (Settings > Secrets and variables > Actions)" }
+      - run: cargo install tauri-cli --version "^2" --locked
+      # The build time becomes the version, so it has to be in the same time zone as local builds.
+      - run: tzutil /s "Turkey Standard Time"
+      - run: ./scripts/build-beta.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CloudTide-beta
+          path: dist/
+          if-no-files-found: error
