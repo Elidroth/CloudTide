@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/sync-core", "crates/cloudtide-app"]
+members = ["crates/sync-core", "crates/cloudtide-app", "crates/cloudtide-ui"]
 
 [workspace.package]
 edition = "2024"
-version = "0.1.0"
+version = "0.2.0"
 license = "GPL-3.0-or-later"

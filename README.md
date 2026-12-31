@@ -2,7 +2,7 @@
 
 **OneDrive (kişisel ve iş) ve iCloud Drive için, istediğim an durdurabildiğim bir Windows eşitleme uygulaması.**
 
-![CloudTide ana ekran](docs/images/overview.png)
+<img src="docs/images/overview.png" alt="CloudTide ana ekran" width="400">
 
 ## Neden?
 
@@ -10,7 +10,7 @@ Uzun süre hazır bir eşitleme uygulaması kullandım. En büyük derdim, eşit
 
 CloudTide'ı bu yüzden geliştridim. Burada duraklat düğmesi gerçekten duraklatıyor: ağ trafiği o saniye kesiliyor, yarım kalan dosya kaldığı yerden devam ediyor. Bunun üstüne her gün işime yarayacak şeyleri ekledim: hız sınırı, eşitleme saatleri, klasör bazında seçim ve dosyaları diskte yer kaplamadan "online" tutabilmek.
 
-Rust ve Tauri ile yazıldı. Arka planda sessizce çalışıyor ve sistem tepsisinde duruyor.
+Tamamen Rust ile yazıldı; arayüzü de tarayıcı bileşeni kullanmıyor. Arka planda sessizce çalışıyor ve sistem tepsisinde duruyor.
 
 ## Öne çıkanlar
 
@@ -20,32 +20,32 @@ Rust ve Tauri ile yazıldı. Arka planda sessizce çalışıyor ve sistem tepsis
 - **Kapalı / Online / Lokal:** Her klasör, alt klasör ve kök dosya için ayrı ayrı seçilir.
 - **Hız sınırı:** Toplam ve hesap başına, gönderme ve alma için ayrı ayrı.
 - **Eşitleme saatleri:** Haftalık gün × saat tablosu.
-- **Canlı hız grafiği**, sistem tepsisi menüsü, 3 tema ve 6 dil.
+- **Canlı hız grafiği**, sistem tepsisi menüsü, 2 tema ve 6 dil.
 - **Güvenli giriş:** OneDrive için Microsoft'un kendi sayfası, iCloud için Apple ID ve iki adımlı doğrulama. Parolalar hiçbir yerde saklanmaz.
 
 ## Ekranlar ve ne işe yaradıkları
 
-### Ana ekran
+### Panel
 
-Uygulamayı açınca ilk gördüğüm yer (yukarıdaki görsel).
+Tepsi simgesine tıklayınca saatin üstünde açılır (yukarıdaki görsel).
 
-- **Durum kartı:** O an ne yapıldığını gösterir, örneğin hangi dosyanın yüzde kaçta olduğunu. **Şimdi eşitle** beklemeden yeni bir tur başlatır. **Tümünü duraklat** bütün hesaplarda aktarımı o an keser; aynı düğme **Sürdür**'e dönüşür.
-- **Bağlantı hızı:** Son iki dakikanın gönderme (turuncu) ve alma (mavi) hızı. Sağ üstte geçerli hız sınırları yazar.
-- **Hesap kartları:** Her hesabın bu bilgisayardaki klasörü, kotası ve kaç klasörünün eşitlendiği.
-- **Etkinlik:** İnen, giden ve silinen dosyaların ve hataların günlüğü. Başlığına tıklayınca açılıp kapanır.
-- **Alt çubuk:** Anlık durum ile toplam gönderme ve alma hızı. Onay bekleyen silme ya da yeni bir sürüm olduğunda burada bir düğme çıkar.
+- **Durum:** Kalan süre, dosya sayısı, tahmini bitiş saati ve toplam hız. Halka ilerlemeyi gösterir.
+- **Hesaplar:** Her hesabın durumu, hızı ve kotası. Satıra tıklayınca hesap sayfası açılır.
+- **Son dosyalar:** En son inen ve giden dosyalar. **Tümünü gör** hız grafiğini ve etkinlik günlüğünü açar.
+- **Alt düğmeler:** **Duraklat** bütün aktarımları o an keser ve **Sürdür**'e dönüşür. **Şimdi eşitle** beklemeden yeni bir tur başlatır. **Klasörler** ve **Ayarlar** aynı panelde açılır.
+- Onay bekleyen silme ya da yeni bir sürüm olduğunda durumun altında bir satır çıkar.
 
-### Sol menü
+### Geniş pencere
 
-Üstte Ana ekran, ortada hesaplar, en altta Ayarlar var. Bir hesabın yanında dönen oklar o hesabın şu an eşitlendiğini gösterir. Sol alttaki **«** düğmesi menüyü yalnızca simgelere indirir; simgelerin üzerine gelince adları görünür.
+Sağ üstteki büyütme düğmesi paneli geniş pencereye çevirir: solda panel, sağda seçili sayfa durur. Aynı düğme panele geri döndürür.
 
-![Daraltılmış menü, Siyah tema](docs/images/black-mini.png)
+![Geniş pencere](docs/images/wide.png)
 
 ### Hesap sayfası: Genel
 
 Bir hesaba tıklayınca açılır. Yalnızca o hesabın durumunu, hız grafiğini, sınırlarını ve etkinlik günlüğünü gösterir.
 
-![Hesap sayfası, Genel sekmesi](docs/images/account-general.png)
+<img src="docs/images/activity.png" alt="Etkinlik ve hız grafiği" width="400">
 
 ### Hesap sayfası: Klasörler
 
@@ -69,19 +69,15 @@ Neyin nasıl eşitleneceğini burada seçiyorum. Her satırda üç simge var; fa
 - **Hız sınırı:** Yalnızca bu hesap için. Genel Ayarlar'daki toplam sınır da ayrıca geçerlidir.
 - **Hesap:** **Yeniden oturum aç** (örneğin parolam değiştiyse) ve **Oturumu kapat**. Oturum kapatılınca bilgisayardaki dosyalara dokunulmaz.
 
-![Hesap ayarları](docs/images/account-settings.png)
-
 ### Ayarlar
 
-![Ayarlar](docs/images/settings.png)
+<img src="docs/images/settings.png" alt="Ayarlar" width="400">
 
 - **Eşitleme:** Değişikliklerin ne sıklıkla denetleneceği, Windows açılınca başlama ve başlarken pencereyi açmadan tepside bekleme.
 - **Toplam hız sınırı:** Bütün hesaplar için gönderme ve alma sınırı. Hazır değerler var (1–50 MB/sn, 50–900 KB/sn); istenen değer **Manuel…** ile de yazılabilir. Değişiklik süren aktarıma hemen uygulanır.
 - **Zamanlama:** "Yalnızca belirli saatlerde eşitle" açıkken tablodaki dolu saatlerde eşitleme serbest olur. Saat dışında aktarımlar duraklar, saat gelince kaldığı yerden sürer. Tabloyu fareyle sürükleyerek boyuyorum. Gün adına tıklayınca o günün tamamı, saat başlığına tıklayınca o saat her gün için değişir. Hazır şablonlar: Her zaman, Geceleri, Mesai dışında, Yalnızca hafta sonu.
-- **Görünüm:** Dil (English, Türkçe, Deutsch, Français, Italiano, Português), tema (Dark Fusion, Açık, Siyah) ve menü simgelerinin boyutu.
+- **Görünüm:** Dil (English, Türkçe, Deutsch, Français, Italiano, Português), tema (Siyah, Açık).
 - **Güncellemeler:** Günde bir kez yeni sürüm denetimi ve sürüm bilgisi. Yeni sürüm bulununca kurmadan önce sorar.
-
-![Zamanlama ve görünüm](docs/images/settings-schedule.png)
 
 ### Bilgisayardan silinen dosyalar
 
@@ -91,64 +87,61 @@ Bilgisayardan bir dosya sildiğimde CloudTide onu buluttan hemen silmez, önce s
 - **Yalnızca bilgisayardan sil:** Ardından ikinci bir soru gelir:
   - **Online kalsın:** Dosya bulut simgesiyle geri gelir ve yer kaplamaz.
   - **Eşitlemeden çıkar:** Dosya bulutta kalır, bu bilgisayarda görünmez.
-- **Sonra karar ver:** Dosyalar bekler. Alt çubuktaki turuncu düğmeyle soru yeniden açılır.
+- **Sonra karar ver:** Dosyalar bekler. Paneldeki turuncu satırla soru yeniden açılır.
 
-![Silme sorusu](docs/images/delete-dialog.png)
+<img src="docs/images/delete-dialog.png" alt="Silme sorusu" width="400">
 
 Bir güvenlik kuralı daha var: hesabın yerel klasörü tamamen boşsa ya da hiç yoksa (örneğin disk takılı değilse) CloudTide bunu "her şey silindi" diye yorumlamaz ve buluttan hiçbir şey silmez.
 
 ### Kurulum yardımcısı
 
-İlk açılışta adım adım şunları seçtirir: dosyaların duracağı ana klasör, eklenecek hesap, oturum açma ve eşitlenecek klasörler. Sonradan sol menüdeki **Hesap ekle** ile yeniden açılır.
+İlk açılışta adım adım şunları seçtirir: dosyaların duracağı ana klasör, eklenecek hesap, oturum açma ve eşitlenecek klasörler. Sonradan paneldeki **Bağla** ya da Ayarlar'daki **Hesap ekle** ile yeniden açılır.
 
-![Kurulum yardımcısı](docs/images/wizard.png)
+<img src="docs/images/wizard.png" alt="Kurulum yardımcısı" width="400">
 
 ### Sistem tepsisi
 
-Pencereyi kapatınca CloudTide kapanmaz, tepside eşitlemeye devam eder. Tepsi simgesine sağ tıklayınca şunlar çıkar: **CloudTide'i aç**, **Duraklat / Sürdür**, **Şimdi eşitle**, **Hız sınırı** (Sınırsız, 1–50 MB/sn) ve **Çıkış**. Uygulamayı gerçekten kapatmanın tek yolu Çıkış'tır.
+Pencereyi kapatınca CloudTide kapanmaz, tepside eşitlemeye devam eder. Tepsi simgesine tıklayınca panel açılır, sağ tıklayınca şunlar çıkar: **CloudTide'i aç**, **Duraklat / Sürdür**, **Şimdi eşitle**, **Hız sınırı** (Sınırsız, 1–50 MB/sn) ve **Çıkış**. Uygulamayı gerçekten kapatmanın tek yolu Çıkış'tır.
 
 ### Temalar
 
-Dark Fusion (varsayılan), Açık ve Siyah.
+Siyah (varsayılan) ve Açık.
 
-![Açık tema](docs/images/light.png)
-
-### Pencere
-
-CloudTide'ın kendi başlık çubuğu var: sağ üstteki düğmeler pencereyi simge durumuna küçültür, ekranı kaplatır ya da tepsiye gizler. Sayfanın üstündeki boş şerit tutulup sürüklenerek pencere taşınır; çift tıklayınca ekranı kaplar.
+<img src="docs/images/light.png" alt="Açık tema" width="400">
 
 ## Kurulum
 
 [Releases](https://github.com/Elidroth/CloudTide/releases/latest) sayfasından `CloudTide_<sürüm>_x64-setup.exe` dosyasını indirip çalıştırın. Yönetici izni gerekmez; uygulama kullanıcı klasörüne kurulur.
 
-Kurulu CloudTide günde bir kez yeni sürüm arar. Yeni sürüm bulununca alt çubukta bildirim çıkar; **Güncelle**'ye basınca imzası doğrulanıp kurulur ve uygulama yeniden başlar. Yarım kalan aktarımlar kaldığı yerden sürer.
+Kurulu CloudTide günde bir kez yeni sürüm arar. Yeni sürüm bulununca panelde bir satır çıkar; ona basınca imzası doğrulanıp kurulur ve uygulama yeniden başlar. Yarım kalan aktarımlar kaldığı yerden sürer.
 
 **Kaldırma:** Kaldırıcı, CloudTide verilerinin de silinip silinmeyeceğini sorar. **Evet** derseniz ayarlar, OneDrive ve iCloud girişleri ve eşitleme kayıtları silinir; yeniden kurunca oturum açmanız gerekir. Eşitlenen dosyalarınız her iki durumda da silinmez.
 
 ## Derleme
 
-Gerekenler: Rust (stable), Windows 10/11 (WebView2 Windows 11'de hazır gelir).
+Gerekenler: Rust (stable), Windows 10 (1809 veya sonrası) ya da Windows 11.
 
 ```
 cargo run -p cloudtide-app      # uygulama
 cargo test                      # testler
+cargo run -p cloudtide-ui --example preview   # arayüz, örnek verilerle (Linux'ta da çalışır)
 ```
 
-Kurulum paketi için Tauri CLI gerekir: `cargo install tauri-cli --version "^2" --locked`.
+Kurulum paketini ve imzasını Tauri CLI hazırlar (uygulamanın kendisi Tauri kullanmaz): `cargo install tauri-cli --version "^2" --locked`.
 
 ```
 cd crates/cloudtide-app
 cargo tauri build               # target/release/bundle/nsis/*-setup.exe
 ```
 
-Beta paketi: `powershell -File scripts\build-beta.ps1`. Sürümü derleme anına göre `0.1.0-beta.<yyyyMMddHHmm>` yapar (uygulamada `0.1b · tarih saat` görünür) ve kurulum dosyasını `dist\CloudTide_0.1b_<tarih-saat>\` klasörüne koyar. Bilgisayara araç kurmadan derlemek için GitHub'da **Actions → beta → Run workflow**; paket çalıştırmanın **Artifacts** bölümünden indirilir.
+Beta paketi: `powershell -File scripts\build-beta.ps1`. Sürümü derleme anına göre `0.2.0-beta.<yyyyMMddHHmm>` yapar (uygulamada `0.2b · tarih saat` görünür) ve kurulum dosyasını `dist\CloudTide_0.2b_<tarih-saat>\` klasörüne koyar. Bilgisayara araç kurmadan derlemek için GitHub'da **Actions → beta → Run workflow**; paket çalıştırmanın **Artifacts** bölümünden indirilir.
 
 ### Yeni sürüm yayınlama
 
 Güncellemeler bir imzalama anahtarıyla imzalanır ve uygulama yalnızca bu anahtarla imzalanmış sürümleri kurar. Açık anahtar `tauri.conf.json` içindedir; gizli anahtar depoda **yoktur**.
 
 1. **Bir kez:** `cargo tauri signer generate -w %USERPROFILE%\.tauri\cloudtide.key` komutunu çalıştırın ve çıkan açık anahtarı `tauri.conf.json → plugins.updater.pubkey` alanına yazın. Gizli anahtarı GitHub deposunun **Settings → Secrets → Actions** bölümüne `TAURI_SIGNING_PRIVATE_KEY` olarak ekleyin (parola verdiyseniz `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` olarak da). Anahtarı kaybederseniz kurulu sürümler bir daha güncellenemez.
-2. **Her sürümde:** Kök `Cargo.toml`'daki `version` değerini artırıp commit'leyin, sonra aynı sürümle bir etiket gönderin: `git tag v0.2.0 && git push origin v0.2.0`. `.github/workflows/release.yml` kurulum paketini derler, imzalar ve `latest.json` ile birlikte yayınlar.
+2. **Her sürümde:** Kök `Cargo.toml`'daki `version` değerini artırıp commit'leyin, sonra aynı sürümle bir etiket gönderin: `git tag v0.3.0 && git push origin v0.3.0`. `.github/workflows/release.yml` kurulum paketini derler, imzalar ve `latest.json` ile birlikte yayınlar.
 
 Güncelleme adresi `tauri.conf.json → plugins.updater.endpoints` alanındadır; projeyi çatallayanlar buraya kendi depolarını yazmalıdır. Depo gizliyse sürümler indirilemez ve otomatik güncelleme çalışmaz.
 

@@ -1,13 +1,13 @@
 # Builds a beta installer stamped with the build time and puts it in its own folder:
-#   dist\CloudTide_0.1b_<yyyyMMdd-HHmm>\CloudTide_0.1b_<yyyyMMdd-HHmm>_x64-setup.exe (+ .sig)
-# The app version becomes 0.1.0-beta.<yyyyMMddHHmm>; the app shows it as "0.1b · date time"
+#   dist\CloudTide_0.2b_<yyyyMMdd-HHmm>\CloudTide_0.2b_<yyyyMMdd-HHmm>_x64-setup.exe (+ .sig)
+# The app version becomes 0.2.0-beta.<yyyyMMddHHmm>; the app shows it as "0.2b · date time"
 # and the updater sees each newer build as newer.
 # Signing key: %USERPROFILE%\.tauri\cloudtide.key (or TAURI_SIGNING_PRIVATE_KEY already set).
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $now = Get-Date
-$version = "0.1.0-beta." + $now.ToString("yyyyMMddHHmm")
-$name = "CloudTide_0.1b_" + $now.ToString("yyyyMMdd-HHmm")
+$version = "0.2.0-beta." + $now.ToString("yyyyMMddHHmm")
+$name = "CloudTide_0.2b_" + $now.ToString("yyyyMMdd-HHmm")
 
 $key = Join-Path $env:USERPROFILE ".tauri\cloudtide.key"
 if (-not $env:TAURI_SIGNING_PRIVATE_KEY -and (Test-Path $key)) {

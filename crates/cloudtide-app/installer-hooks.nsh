@@ -1,8 +1,8 @@
 ﻿!include WinVer.nsh
 
-; Declared before the installer's own sections, so it runs first: before the
-; WebView2 download and before anything is copied. CloudTide needs Windows 10
-; 1809 (build 17763) or later, for WebView2 and the Cloud Files API.
+; Declared before the installer's own sections, so it runs first, before
+; anything is copied. CloudTide needs Windows 10
+; 1809 (build 17763) or later, for the Cloud Files API.
 Section -CloudTideNeedsWindows10
   ${IfNot} ${AtLeastBuild} 17763
     ${If} $LANGUAGE == 1055

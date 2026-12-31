@@ -1,0 +1,15 @@
+[package]
+name = "cloudtide-ui"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
+egui_extras = { version = "0.38.1", default-features = false, features = ["svg"] }
+serde = { version = "1.0.230", features = ["derive"] }
+
+# The preview example runs the interface on sample data, on any system.
+[dev-dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "x11", "__screenshot"] }

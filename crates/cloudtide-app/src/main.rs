@@ -1,53 +1,25 @@
-//! CloudTide desktop app: Tauri shell around sync-core. The UI lives in
-//! `ui/` (plain HTML/CSS/JS); this file holds settings, OneDrive commands,
-//! the schedule watcher and the speed sampler.
+//! CloudTide desktop app: runs sync-core and shows cloudtide-ui. This file
+//! holds settings, account commands, the schedule watcher and the speed
+//! sampler; `tray`, `update` and `win` hold what talks to Windows.
 #![windows_subsystem = "windows"]
 
+mod tray;
+mod update;
+mod win;
+
 use chrono::{Datelike, Timelike};
-use serde::{Deserialize, Serialize};
+use cloudtide_ui::{ACCOUNTS, ALL_DAY, Backend, Config, Item, LogEntry, Mode, R, Request, State, Tick, allowed, i18n::LANGS};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Duration;
-use sync_core::limit::{Meter, RateLimit};
 use sync_core::icloud;
-use sync_core::onedrive::{self, Kind};
+use sync_core::limit::{Meter, RateLimit};
 use sync_core::ondemand;
+use sync_core::onedrive::{self, Kind};
 use sync_core::sync::{Cloud, Drive, Event, Job, Scope, Want};
 use sync_core::{RunState, SyncControl};
-use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent, Wry};
-use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_dialog::DialogExt;
-
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-enum Mode {
-    Off,
-    OnDemand,
-    On,
-}
-
-#[derive(Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
-struct Account {
-    connected: bool,
-    /// Local folder this account syncs into.
-    local: String,
-    /// Root folder name -> mode. "" stands for the files in the root itself.
-    folders: BTreeMap<String, Mode>,
-    /// This account's own limits (KB/s, 0 = none); the overall limits still apply.
-    up_kbps: u64,
-    down_kbps: u64,
-    /// Unit the account's settings tab shows: "kb", "mb" or "" (= "mb").
-    up_unit: String,
-    down_unit: String,
-}
-
-/// Every account, by config key.
-const ACCOUNTS: [&str; 3] = ["onedrive", "onedrive_business", "icloud"];
 
 /// One account's limits and meters; they count against the overall ones.
 struct Io {
@@ -55,66 +27,6 @@ struct Io {
     down: RateLimit,
     up_meter: Meter,
     down_meter: Meter,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(default)]
-struct Config {
-    setup_done: bool,
-    drive_root: String,
-    theme: String,
-    interval_min: u32,
-    up_kbps: u64,
-    down_kbps: u64,
-    /// Unit the settings page shows for each limit: "kb" or "mb".
-    up_unit: String,
-    down_unit: String,
-    schedule_on: bool,
-    /// One entry per day, Monday first; bit h set = syncing allowed in hour h.
-    schedule: Vec<u32>,
-    start_at_login: bool,
-    /// Started with Windows: stay in the tray instead of opening the window.
-    start_minimized: bool,
-    auto_update: bool,
-    /// Side menu icon size: "large" or "small".
-    side_icons: String,
-    /// Interface language: en, tr, de, fr, it or pt.
-    lang: String,
-    onedrive: Account,
-    onedrive_business: Account,
-    icloud: Account,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        let home = std::env::var("USERPROFILE").unwrap_or_default();
-        Self {
-            setup_done: false,
-            drive_root: format!(r"{home}\Drives"),
-            theme: "fusion".into(),
-            interval_min: 10,
-            up_kbps: 0,
-            down_kbps: 0,
-            up_unit: "mb".into(),
-            down_unit: "mb".into(),
-            schedule_on: false,
-            schedule: vec![ALL_DAY; 7],
-            start_at_login: false, // opt-in: enabling registers this exe in the Run key
-            start_minimized: true,
-            auto_update: true,
-            side_icons: "large".into(),
-            lang: "en".into(),
-            onedrive: Account::default(),
-            onedrive_business: Account::default(),
-            icloud: Account::default(),
-        }
-    }
-}
-
-#[derive(Serialize, Clone)]
-struct LogEntry {
-    time: String,
-    text: String,
 }
 
 struct AppState {
@@ -129,25 +41,46 @@ struct AppState {
     down_meter: Meter,
     io: BTreeMap<&'static str, Io>,
     log: Mutex<Vec<LogEntry>>,
-    /// What the sync is doing right now; empty when idle.
     /// What each account's sync is doing right now ("label: text"); absent when idle.
     busy: Mutex<BTreeMap<&'static str, String>>,
     /// Transfers of each account's running pass.
-    progress: Mutex<BTreeMap<&'static str, sync_core::sync::Progress>>,
+    progress: Mutex<BTreeMap<&'static str, cloudtide_ui::Progress>>,
     /// "Şimdi eşitle" wakes the sync loop.
     wake: tokio::sync::Notify,
     /// Cloud folder connections of accounts with "İsteğe bağlı" folders;
     /// Explorer can open their placeholders while these live.
     providers: Mutex<BTreeMap<&'static str, ondemand::Provider>>,
     /// The iCloud session, shared so its cookies stay fresh across passes.
-    icloud: Mutex<Option<std::sync::Arc<icloud::Client>>>,
+    icloud: Mutex<Option<Arc<icloud::Client>>>,
     /// Account -> files deleted here that wait for the user's answer.
     ask_delete: Mutex<BTreeMap<String, Vec<String>>>,
     /// Account -> answers not yet carried out: (delete in the cloud too, fetch again).
     answers: Mutex<BTreeMap<String, (Vec<String>, Vec<String>)>>,
+    /// To the interface; the context wakes it, also while its window is hidden.
+    events: mpsc::Sender<cloudtide_ui::Event>,
+    ui: OnceLock<egui::Context>,
+    tray: Mutex<tray::View>,
+    quit: AtomicBool,
 }
 
 impl AppState {
+    fn emit(&self, e: cloudtide_ui::Event) {
+        let _ = self.events.send(e);
+        self.wake_ui();
+    }
+
+    fn wake_ui(&self) {
+        if let Some(ctx) = self.ui.get() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Ends the app from the interface's thread, which owns the tray icon.
+    fn quit(&self) {
+        self.quit.store(true, Ordering::SeqCst);
+        self.wake_ui();
+    }
+
     fn log(&self, text: impl Into<String>) {
         let mut log = self.log.lock().unwrap();
         log.insert(0, LogEntry { time: chrono::Local::now().format("%d.%m.%Y %H:%M:%S").to_string(), text: text.into() });
@@ -169,7 +102,7 @@ impl AppState {
         self.up.set(c.up_kbps * 1024);
         self.down.set(c.down_kbps * 1024);
         for (k, io) in &self.io {
-            let a = account(c, k);
+            let a = c.account(k);
             io.up.set(a.up_kbps * 1024);
             io.down.set(a.down_kbps * 1024);
         }
@@ -182,85 +115,28 @@ impl AppState {
     }
 }
 
-const ALL_DAY: u32 = (1 << 24) - 1;
-
-/// May syncing run on `weekday` (0 = Monday) at `hour`?
-fn allowed(schedule: &[u32], weekday: usize, hour: u32) -> bool {
-    schedule.get(weekday).is_none_or(|m| m >> hour & 1 == 1)
-}
-
-type R<T> = Result<T, String>;
-
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-#[derive(Serialize, Clone)]
-struct UpdateInfo {
-    version: String,
-    notes: String,
-}
-
-/// Asks the release feed (tauri.conf.json → plugins.updater) whether a newer signed build exists.
-#[tauri::command]
-async fn check_update(app: AppHandle) -> R<Option<UpdateInfo>> {
-    use tauri_plugin_updater::UpdaterExt;
-    let found = app.updater().map_err(err)?.check().await.map_err(err)?;
-    Ok(found.map(|u| UpdateInfo { version: u.version, notes: u.body.unwrap_or_default() }))
-}
-
-/// Downloads the update, checks its signature, runs the installer and restarts.
-/// Interrupted transfers resume after the restart, so nothing is lost.
-#[tauri::command]
-async fn install_update(app: AppHandle) -> R<()> {
-    use tauri_plugin_updater::UpdaterExt;
-    let Some(update) = app.updater().map_err(err)?.check().await.map_err(err)? else {
-        return Err("Güncelleme bulunamadı".into());
-    };
-    app.state::<AppState>().log(&format!("Güncelleme indiriliyor: {}", update.version));
-    update.download_and_install(|_, _| {}, || {}).await.map_err(err)?;
-    app.restart()
-}
-
 /// Checks a minute after start and then once a day, when the user allows it.
-async fn update_loop(app: AppHandle) {
+async fn update_loop(s: Arc<AppState>) {
     tokio::time::sleep(Duration::from_secs(60)).await;
     loop {
-        let on = app.state::<AppState>().cfg.lock().unwrap().auto_update;
-        if on {
-            if let Ok(Some(u)) = check_update(app.clone()).await {
-                app.state::<AppState>().log(&format!("Yeni sürüm var: {}", u.version));
-                let _ = app.emit("update-available", u);
-            }
+        let on = s.cfg.lock().unwrap().auto_update;
+        if on && let Ok(Some(u)) = update::check().await {
+            s.log(format!("Yeni sürüm var: {}", u.version));
+            s.emit(cloudtide_ui::Event::UpdateFound(u.version));
         }
         tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
     }
 }
 
-#[tauri::command]
-fn get_config(s: State<AppState>) -> Config {
-    s.cfg.lock().unwrap().clone()
-}
-
-#[tauri::command]
-fn save_config(app: AppHandle, s: State<AppState>, cfg: Config) -> R<()> {
+fn save_config(s: &AppState, cfg: Config) -> R<()> {
     if cfg.schedule.len() != 7 || cfg.schedule.iter().any(|m| *m > ALL_DAY) {
         return Err("Geçersiz haftalık saat tablosu".into());
     }
-    let units = ACCOUNTS.iter().flat_map(|k| [&account(&cfg, k).up_unit, &account(&cfg, k).down_unit]);
-    if [&cfg.up_unit, &cfg.down_unit].into_iter().chain(units).any(|u| !matches!(u.as_str(), "kb" | "mb" | "")) {
-        return Err("Hız birimi KB veya MB olmalı".into());
-    }
-    if !matches!(cfg.side_icons.as_str(), "large" | "small") {
-        return Err("Bilinmeyen simge boyutu".into());
-    }
-    if !LANGS.contains(&cfg.lang.as_str()) {
-        return Err("Bilinmeyen dil".into());
-    }
-    if !matches!(cfg.theme.as_str(), "fusion" | "light" | "black") {
-        return Err("Bilinmeyen tema".into());
-    }
-    let autolaunch = app.autolaunch();
+    let autolaunch = win::autolaunch()?;
     // Enabling again rewrites the Run entry, so older entries get the --minimized argument.
     if cfg.start_at_login || autolaunch.is_enabled().unwrap_or(false) {
         let r = if cfg.start_at_login { autolaunch.enable() } else { autolaunch.disable() };
@@ -272,20 +148,14 @@ fn save_config(app: AppHandle, s: State<AppState>, cfg: Config) -> R<()> {
     Ok(())
 }
 
-#[tauri::command]
-fn get_ask_delete(s: State<AppState>) -> BTreeMap<String, Vec<String>> {
-    s.ask_delete.lock().unwrap().clone()
-}
-
 /// The user's answer for files deleted here: "both" deletes them in the
 /// cloud too; "online" keeps them there and back here as placeholders;
 /// "off" keeps them in the cloud and stops syncing them.
-#[tauri::command]
-fn answer_delete(s: State<AppState>, account: String, paths: Vec<String>, choice: String) -> R<()> {
-    if !ACCOUNTS.contains(&account.as_str()) {
+fn answer_delete(s: &AppState, account: &str, paths: Vec<String>, choice: &str) -> R<()> {
+    if !ACCOUNTS.contains(&account) {
         return Err("Bilinmeyen hesap".into());
     }
-    let mode = match choice.as_str() {
+    let mode = match choice {
         "both" => None,
         "online" => Some(Mode::OnDemand),
         "off" => Some(Mode::Off),
@@ -293,7 +163,7 @@ fn answer_delete(s: State<AppState>, account: String, paths: Vec<String>, choice
     };
     if let Some(mode) = mode {
         let mut cfg = s.cfg.lock().unwrap().clone();
-        let folders = &mut account_mut(&mut cfg, &account).folders;
+        let folders = &mut cfg.account_mut(account).folders;
         for p in &paths {
             folders.insert(p.clone(), mode);
         }
@@ -301,17 +171,17 @@ fn answer_delete(s: State<AppState>, account: String, paths: Vec<String>, choice
         *s.cfg.lock().unwrap() = cfg;
     }
     let mut answers = s.answers.lock().unwrap();
-    let (delete_ok, refetch) = answers.entry(account.clone()).or_default();
+    let (delete_ok, refetch) = answers.entry(account.into()).or_default();
     match mode {
         None => delete_ok.extend(paths.iter().cloned()),
         Some(Mode::OnDemand) => refetch.extend(paths.iter().cloned()),
         _ => {}
     }
     drop(answers);
-    if let Some(list) = s.ask_delete.lock().unwrap().get_mut(&account) {
+    if let Some(list) = s.ask_delete.lock().unwrap().get_mut(account) {
         list.retain(|p| !paths.contains(p));
     }
-    s.log(match choice.as_str() {
+    s.log(match choice {
         "both" => format!("{} dosya buluttan da silinecek", paths.len()),
         "online" => format!("{} dosya yalnızca bu bilgisayardan silindi, online kalıyor", paths.len()),
         _ => format!("{} dosya eşitlemeden çıkarıldı, bulutta kalıyor", paths.len()),
@@ -320,204 +190,16 @@ fn answer_delete(s: State<AppState>, account: String, paths: Vec<String>, choice
     Ok(())
 }
 
-#[tauri::command]
-fn get_log(s: State<AppState>) -> Vec<LogEntry> {
-    s.log.lock().unwrap().clone()
-}
-
-#[tauri::command]
-fn pause_all(s: State<AppState>) {
-    s.pause();
-}
-
-#[tauri::command]
-fn resume_all(s: State<AppState>) {
-    s.resume();
-}
-
-// ---------- system tray ----------
-
-/// Tray "Hız sınırı" choices in MB/sn, for both directions; 0 = no limit.
-const TRAY_LIMITS: [u64; 7] = [0, 1, 2, 5, 10, 20, 50];
-
-const LANGS: [&str; 6] = ["en", "tr", "de", "fr", "it", "pt"];
-
-/// Tray texts, one column per entry of LANGS.
-const TRAY_TEXT: [[&str; 6]; 9] = [
-    ["Open CloudTide", "CloudTide'i aç", "CloudTide öffnen", "Ouvrir CloudTide", "Apri CloudTide", "Abrir CloudTide"],
-    ["Pause", "Duraklat", "Pausieren", "Pause", "Pausa", "Pausar"],
-    ["Resume", "Sürdür", "Fortsetzen", "Reprendre", "Riprendi", "Retomar"],
-    ["Sync now", "Şimdi eşitle", "Jetzt synchronisieren", "Synchroniser", "Sincronizza ora", "Sincronizar agora"],
-    ["Speed limit (upload and download)", "Hız sınırı (gönderme ve alma)", "Geschwindigkeitslimit (Upload und Download)", "Limite de vitesse (envoi et réception)", "Limite di velocità (invio e ricezione)", "Limite de velocidade (envio e receção)"],
-    ["Unlimited", "Sınırsız", "Unbegrenzt", "Illimité", "Illimitato", "Ilimitado"],
-    ["Quit", "Çıkış", "Beenden", "Quitter", "Esci", "Sair"],
-    ["Paused", "Duraklatıldı", "Pausiert", "En pause", "In pausa", "Em pausa"],
-    ["Outside sync hours", "Eşitleme saatleri dışında", "Außerhalb der Synchronisierungszeiten", "Hors des heures de synchronisation", "Fuori orario", "Fora do horário"],
-];
-const T_OPEN: usize = 0;
-const T_PAUSE: usize = 1;
-const T_RESUME: usize = 2;
-const T_SYNC: usize = 3;
-const T_LIMIT: usize = 4;
-const T_UNLIMITED: usize = 5;
-const T_QUIT: usize = 6;
-const T_PAUSED: usize = 7;
-const T_SCHEDULE: usize = 8;
-const T_SYNCED: [&str; 6] = ["In sync", "Eşitlendi", "Synchron", "Synchronisé", "Sincronizzato", "Sincronizado"];
-const T_SYNCING: [&str; 6] = ["Syncing", "Eşitleniyor", "Wird synchronisiert", "Synchronisation", "Sincronizzazione", "A sincronizar"];
-
-fn tray_text(lang: &str, row: usize) -> &'static str {
-    TRAY_TEXT[row][LANGS.iter().position(|l| *l == lang).unwrap_or(0)]
-}
-
-/// Tray menu items whose text or tick follows the app's state.
-struct Tray {
-    open: MenuItem<Wry>,
-    pause: MenuItem<Wry>,
-    sync: MenuItem<Wry>,
-    quit: MenuItem<Wry>,
-    limit_menu: Submenu<Wry>,
-    limits: Vec<CheckMenuItem<Wry>>,
-}
-
-fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
-}
-
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let open = item("open", "CloudTide'i aç")?;
-    let pause = item("pause", "Duraklat")?;
-    let sync = item("sync", "Şimdi eşitle")?;
-    let quit = item("quit", "Çıkış")?;
-    let limits = TRAY_LIMITS
-        .iter()
-        .map(|mb| {
-            let text = if *mb == 0 { "Sınırsız".to_string() } else { format!("{mb} MB/sn") };
-            CheckMenuItem::with_id(app, format!("limit-{mb}"), text, true, false, None::<&str>)
-        })
-        .collect::<tauri::Result<Vec<_>>>()?;
-    let refs: Vec<&dyn IsMenuItem<Wry>> = limits.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
-    let limit_menu = Submenu::with_items(app, "Hız sınırı (gönderme ve alma)", true, &refs)?;
-    let sep = || PredefinedMenuItem::separator(app);
-    let menu = Menu::with_items(app, &[&open, &sep()?, &pause, &sync, &limit_menu, &sep()?, &quit])?;
-    TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().cloned().expect("app icon"))
-        .tooltip("CloudTide")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, e| tray_action(app, e.id().as_ref()))
-        .on_tray_icon_event(|tray, e| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                show_main(tray.app_handle());
-            }
-        })
-        .build(app)?;
-    app.manage(Tray { open, pause, sync, quit, limit_menu, limits });
+fn open_folder(path: &str) -> R<()> {
+    std::fs::create_dir_all(path).map_err(err)?;
+    std::process::Command::new("explorer").arg(path).spawn().map_err(err)?;
     Ok(())
 }
 
-fn tray_action(app: &AppHandle, id: &str) {
-    let s = app.state::<AppState>();
-    match id {
-        "open" => show_main(app),
-        "pause" if s.ctl.state() == RunState::Running => s.pause(),
-        "pause" => s.resume(),
-        "sync" => s.wake.notify_one(),
-        "quit" => app.exit(0),
-        _ => {
-            let Some(mb) = id.strip_prefix("limit-").and_then(|v| v.parse::<u64>().ok()) else { return };
-            let mut cfg = s.cfg.lock().unwrap().clone();
-            (cfg.up_kbps, cfg.down_kbps) = (mb * 1024, mb * 1024);
-            (cfg.up_unit, cfg.down_unit) = ("mb".into(), "mb".into());
-            if s.write(&cfg).is_ok() {
-                s.apply_limits(&cfg);
-                *s.cfg.lock().unwrap() = cfg;
-                s.log(if mb == 0 { "Hız sınırı kaldırıldı".into() } else { format!("Hız sınırı: {mb} MB/sn") });
-                let _ = app.emit("config-changed", ());
-            }
-        }
-    }
-}
-
-/// Keeps the tray's pause text, limit ticks and tooltip in step.
-fn update_tray(app: &AppHandle, state: &str) {
-    let Some(t) = app.try_state::<Tray>() else { return };
-    let (up, down, lang) = {
-        let c = app.state::<AppState>().cfg.lock().unwrap().clone();
-        (c.up_kbps, c.down_kbps, c.lang)
-    };
-    let tx = |row| tray_text(&lang, row);
-    let _ = t.pause.set_text(tx(if state == "running" { T_PAUSE } else { T_RESUME }));
-    let _ = t.open.set_text(tx(T_OPEN));
-    let _ = t.sync.set_text(tx(T_SYNC));
-    let _ = t.quit.set_text(tx(T_QUIT));
-    let _ = t.limit_menu.set_text(tx(T_LIMIT));
-    if let Some(first) = t.limits.first() {
-        let _ = first.set_text(tx(T_UNLIMITED));
-    }
-    for (item, mb) in t.limits.iter().zip(TRAY_LIMITS) {
-        let _ = item.set_checked(up == mb * 1024 && down == mb * 1024);
-    }
-}
-
-/// The tray tooltip: one line per connected account, its state and speeds.
-fn tray_tooltip(app: &AppHandle, state: &str, working: &BTreeMap<&'static str, String>, speeds: &BTreeMap<&'static str, (u64, u64)>) {
-    let Some(icon) = app.tray_by_id("main") else { return };
-    let cfg = app.state::<AppState>().cfg.lock().unwrap().clone();
-    let li = LANGS.iter().position(|l| *l == cfg.lang).unwrap_or(0);
-    let accounts = ONEDRIVES.iter().map(|a| (a.0, a.2)).chain([("icloud", "iCloud")]);
-    let mut lines = vec!["CloudTide".to_string()];
-    for (key, label) in accounts.filter(|(k, _)| account(&cfg, k).connected) {
-        let what = match state {
-            "paused" => TRAY_TEXT[T_PAUSED][li],
-            "schedule" => TRAY_TEXT[T_SCHEDULE][li],
-            _ if working.contains_key(key) => T_SYNCING[li],
-            _ => T_SYNCED[li],
-        };
-        let (up, down) = speeds.get(key).copied().unwrap_or_default();
-        lines.push(format!("{label}: {what} ↓{} ↑{}", speed_text(down, li), speed_text(up, li)));
-    }
-    // Windows shows at most 127 characters of a tray tooltip.
-    let text: String = lines.join("\n").chars().take(127).collect();
-    let _ = icon.set_tooltip(Some(text));
-}
-
-/// "3,5 MB/sn": the decimal mark and "per second" as the app's language writes them.
-fn speed_text(bytes: u64, lang: usize) -> String {
-    let units = ["B", "KB", "MB", "GB"];
-    let (mut v, mut i) = (bytes as f64, 0);
-    while v >= 1024.0 && i < units.len() - 1 {
-        v /= 1024.0;
-        i += 1;
-    }
-    let n = if i == 0 { format!("{v:.0}") } else { format!("{v:.1}") };
-    let n = if LANGS[lang] == "en" { n } else { n.replace('.', ",") };
-    format!("{n} {}/{}", units[i], if LANGS[lang] == "tr" { "sn" } else { "s" })
-}
-
-#[tauri::command]
-async fn pick_folder(app: AppHandle) -> Option<String> {
-    app.dialog().file().blocking_pick_folder().map(|p| p.to_string())
-}
-
-#[tauri::command]
-fn open_folder(path: String) -> R<()> {
-    std::fs::create_dir_all(&path).map_err(err)?;
-    std::process::Command::new("explorer").arg(&path).spawn().map_err(err)?;
-    Ok(())
-}
-
-/// Opens the developer's support page; the address is fixed here, never taken from the page.
-/// The support dialog's links; fixed here so the page cannot open other addresses.
-#[tauri::command]
-fn open_support(link: String) -> R<()> {
+/// The support page's links.
+fn open_support(link: &str) -> R<()> {
     const REPO: &str = "https://github.com/Elidroth/CloudTide";
-    let url = match link.as_str() {
+    let url = match link {
         "coffee" => "https://buymeacoffee.com/shindorei".to_string(),
         "star" => REPO.to_string(),
         "bug" | "feature" | "question" => format!("{REPO}/issues/new?template={link}.yml"),
@@ -534,46 +216,28 @@ fn kind(account: &str) -> R<Kind> {
     ONEDRIVES.iter().find(|a| a.0 == account).map(|a| a.1).ok_or_else(|| "Bilinmeyen hesap".into())
 }
 
-fn account<'a>(c: &'a Config, key: &str) -> &'a Account {
-    match key {
-        "onedrive_business" => &c.onedrive_business,
-        "icloud" => &c.icloud,
-        _ => &c.onedrive,
-    }
-}
-
-fn account_mut<'a>(c: &'a mut Config, account: &str) -> &'a mut Account {
-    match account {
-        "onedrive_business" => &mut c.onedrive_business,
-        "icloud" => &mut c.icloud,
-        _ => &mut c.onedrive,
-    }
-}
-
-fn icloud_client(s: &AppState) -> R<std::sync::Arc<icloud::Client>> {
+fn icloud_client(s: &AppState) -> R<Arc<icloud::Client>> {
     let mut c = s.icloud.lock().unwrap();
     if c.is_none() {
-        *c = Some(std::sync::Arc::new(icloud::Client::open().map_err(err)?));
+        *c = Some(Arc::new(icloud::Client::open().map_err(err)?));
     }
     Ok(c.clone().unwrap())
 }
 
 /// Apple ID sign-in. `true` = Apple sent a code to the user's devices.
-#[tauri::command]
-async fn icloud_sign_in(s: State<'_, AppState>, apple_id: String, password: String) -> R<bool> {
-    match icloud::sign_in(&apple_id, &password).await.map_err(|e| format!("{e:#}"))? {
+async fn icloud_sign_in(s: &AppState, apple_id: &str, password: &str) -> R<bool> {
+    match icloud::sign_in(apple_id, password).await.map_err(|e| format!("{e:#}"))? {
         icloud::Step::NeedsCode => Ok(true),
         icloud::Step::Done => {
-            icloud_connected(&s)?;
+            icloud_connected(s)?;
             Ok(false)
         }
     }
 }
 
-#[tauri::command]
-async fn icloud_verify(s: State<'_, AppState>, code: String) -> R<()> {
-    icloud::verify(&code).await.map_err(|e| format!("{e:#}"))?;
-    icloud_connected(&s)
+async fn icloud_verify(s: &AppState, code: &str) -> R<()> {
+    icloud::verify(code).await.map_err(|e| format!("{e:#}"))?;
+    icloud_connected(s)
 }
 
 fn icloud_connected(s: &AppState) -> R<()> {
@@ -586,38 +250,36 @@ fn icloud_connected(s: &AppState) -> R<()> {
 
 fn set_connected(s: &AppState, account: &str, on: bool) -> R<()> {
     let mut cfg = s.cfg.lock().unwrap().clone();
-    account_mut(&mut cfg, account).connected = on;
+    cfg.account_mut(account).connected = on;
     s.write(&cfg)?;
     *s.cfg.lock().unwrap() = cfg;
     Ok(())
 }
 
-/// Signs in through Microsoft's page in the browser. Its URL also goes out
-/// as a `signin-url` event, so the page can offer it if no browser opened.
-#[tauri::command]
-async fn onedrive_sign_in(app: AppHandle, s: State<'_, AppState>, account: String) -> R<()> {
-    let emitter = app.clone();
-    onedrive::sign_in(kind(&account)?, move |url| {
+/// Signs in through Microsoft's page in the browser. Its URL also goes to the
+/// interface, so it can offer the link if no browser opened.
+async fn onedrive_sign_in(s: &Arc<AppState>, account: &str) -> R<()> {
+    let ui = s.clone();
+    onedrive::sign_in(kind(account)?, move |url| {
         let _ = onedrive::open_in_browser(url);
-        let _ = emitter.emit("signin-url", url.to_string());
+        ui.emit(cloudtide_ui::Event::SigninUrl(url.to_string()));
     })
     .await
     .map_err(|e| format!("{e:#}"))?;
-    set_connected(&s, &account, true)?;
+    set_connected(s, account, true)?;
     s.log("Oturum açıldı");
     s.wake.notify_one();
     Ok(())
 }
 
-#[tauri::command]
-fn onedrive_sign_out(s: State<AppState>, account: String) -> R<()> {
+fn sign_out(s: &AppState, account: &str) -> R<()> {
     if account == "icloud" {
         icloud::sign_out().map_err(err)?;
         *s.icloud.lock().unwrap() = None;
     } else {
-        onedrive::sign_out(kind(&account)?).map_err(err)?;
+        onedrive::sign_out(kind(account)?).map_err(err)?;
     }
-    set_connected(&s, &account, false)?;
+    set_connected(s, account, false)?;
     s.log("Oturum kapatıldı; yerel klasöre dokunulmadı");
     Ok(())
 }
@@ -629,27 +291,19 @@ async fn token(account: &str) -> R<String> {
         .ok_or_else(|| "Oturum yok veya süresi doldu. Yeniden oturum açın.".to_string())
 }
 
-#[tauri::command]
-async fn onedrive_folders(s: State<'_, AppState>, account: String, path: String) -> R<Vec<(String, bool, bool)>> {
+async fn folders(s: &AppState, account: &str, path: &str) -> R<Vec<Item>> {
     if account == "icloud" {
-        return icloud_client(&s)?.folders(&path).await.map_err(|e| format!("{e:#}"));
+        return icloud_client(s)?.folders(path).await.map_err(|e| format!("{e:#}"));
     }
-    onedrive::folders(onedrive::GRAPH, &token(&account).await?, &path).await.map_err(|e| format!("{e:#}"))
+    onedrive::folders(onedrive::GRAPH, &token(account).await?, path).await.map_err(|e| format!("{e:#}"))
 }
 
-#[tauri::command]
-async fn onedrive_quota(s: State<'_, AppState>, account: String) -> R<(u64, u64)> {
+async fn quota(s: &AppState, account: &str) -> R<(u64, u64)> {
     if account == "icloud" {
-        return icloud_client(&s)?.quota().await.map_err(|e| format!("{e:#}"));
+        return icloud_client(s)?.quota().await.map_err(|e| format!("{e:#}"));
     }
-    onedrive::quota(onedrive::GRAPH, &token(&account).await?).await.map_err(|e| format!("{e:#}"))
+    onedrive::quota(onedrive::GRAPH, &token(account).await?).await.map_err(|e| format!("{e:#}"))
 }
-
-#[tauri::command]
-fn sync_now(s: State<AppState>) {
-    s.wake.notify_one();
-}
-
 
 fn state_db(account: &str) -> R<PathBuf> {
     let base = std::env::var("LOCALAPPDATA").map_err(err)?;
@@ -659,21 +313,20 @@ fn state_db(account: &str) -> R<PathBuf> {
 /// Runs a pass over every connected OneDrive, then waits for the interval
 /// or "Şimdi eşitle". Pause and the schedule hold it through the shared
 /// control; the speed limits and meters are shared the same way.
-async fn sync_loop(app: AppHandle) {
-    let s = app.state::<AppState>();
+async fn sync_loop(s: Arc<AppState>) {
     loop {
         let cfg = s.cfg.lock().unwrap().clone();
         let accounts = ONEDRIVES.iter().map(|&(k, kind, l)| (k, Some(kind), l)).chain([("icloud", None, "iCloud")]);
         // Accounts run side by side, so a long OneDrive pass does not hold iCloud back.
-        futures_util::future::join_all(accounts.map(|(key, kind, label)| sync_account(&app, &s, &cfg, key, kind, label))).await;
+        futures_util::future::join_all(accounts.map(|(key, kind, label)| sync_account(&s, &cfg, key, kind, label))).await;
         let wait = Duration::from_secs(u64::from(cfg.interval_min.max(1)) * 60);
         let _ = tokio::time::timeout(wait, s.wake.notified()).await;
     }
 }
 
 /// One pass over one account.
-async fn sync_account(app: &AppHandle, s: &AppState, cfg: &Config, key: &'static str, kind: Option<Kind>, label: &'static str) {
-    let acc = account(cfg, key);
+async fn sync_account(s: &AppState, cfg: &Config, key: &'static str, kind: Option<Kind>, label: &'static str) {
+    let acc = cfg.account(key);
     let io = &s.io[key];
     if !cfg.setup_done || !acc.connected || acc.local.is_empty() {
         return;
@@ -730,6 +383,7 @@ async fn sync_account(app: &AppHandle, s: &AppState, cfg: &Config, key: &'static
         Event::Done(t) => s.log(format!("{label}: {t}")),
         Event::Failed(t) => s.log(format!("{label}: HATA {t}")),
         Event::Progress(p) => {
+            let p = cloudtide_ui::Progress { files: p.files, bytes: p.bytes, done_files: p.done_files, done_bytes: p.done_bytes };
             s.progress.lock().unwrap().insert(key, p);
         }
     };
@@ -745,8 +399,8 @@ async fn sync_account(app: &AppHandle, s: &AppState, cfg: &Config, key: &'static
                 let new = r.ask_delete.iter().any(|p| !before.contains(p));
                 if new {
                     s.log(format!("{label}: {} dosya bu bilgisayardan silindi, ne yapılacağı soruluyor", r.ask_delete.len()));
-                    let _ = app.emit("ask-delete", ());
-                    show_main(app);
+                    s.emit(cloudtide_ui::Event::AskDelete);
+                    s.emit(cloudtide_ui::Event::Show);
                 }
             }
             let parts: Vec<String> = [
@@ -768,28 +422,12 @@ async fn sync_account(app: &AppHandle, s: &AppState, cfg: &Config, key: &'static
     }
 }
 
-#[derive(Serialize, Clone)]
-struct Tick {
-    up: u64,
-    down: u64,
-    /// "running", "paused" or "schedule" (paused because outside the hours).
-    state: &'static str,
-    busy: String,
-    /// Bytes this second per account: (up, down).
-    accounts: BTreeMap<&'static str, (u64, u64)>,
-    /// What each busy account is doing.
-    working: BTreeMap<&'static str, String>,
-    progress: BTreeMap<&'static str, sync_core::sync::Progress>,
-}
-
 /// Once a second: apply the schedule window and send the speed sample.
-async fn ticker(app: AppHandle) {
+async fn ticker(s: Arc<AppState>) {
     let mut last = (0u64, 0u64);
     let mut last_acct: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
-    let mut shown = ""; // the state the tray menu shows
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
-        let s = app.state::<AppState>();
         let now = chrono::Local::now();
         let allowed = {
             let c = s.cfg.lock().unwrap();
@@ -806,25 +444,23 @@ async fn ticker(app: AppHandle) {
 
         let now = (s.up_meter.total(), s.down_meter.total());
         let state = match s.ctl.state() {
-            RunState::Running => "running",
-            _ if s.paused_by_schedule.load(Ordering::SeqCst) => "schedule",
-            _ => "paused",
+            RunState::Running => State::Running,
+            _ if s.paused_by_schedule.load(Ordering::SeqCst) => State::Schedule,
+            _ => State::Paused,
         };
         let working: BTreeMap<&'static str, String> = s.busy.lock().unwrap().clone();
-        // The status bar shows one line; the first busy account's.
-        let busy = working.values().next().cloned().unwrap_or_default();
-        if state != shown {
-            update_tray(&app, state);
-            shown = state;
-        }
         let mut accounts = BTreeMap::new();
         for (k, io) in &s.io {
             let t = (io.up_meter.total(), io.down_meter.total());
             let l = last_acct.insert(k, t).unwrap_or(t);
             accounts.insert(*k, (t.0 - l.0, t.1 - l.1));
         }
-        tray_tooltip(&app, state, &working, &accounts);
-        let _ = app.emit("tick", Tick { up: now.0 - last.0, down: now.1 - last.1, state, busy, accounts, working, progress: s.progress.lock().unwrap().clone() });
+        {
+            let cfg = s.cfg.lock().unwrap();
+            *s.tray.lock().unwrap() = tray::View::new(&cfg, state, &working, &accounts);
+        }
+        let progress = s.progress.lock().unwrap().clone();
+        s.emit(cloudtide_ui::Event::Tick(Tick { up: now.0 - last.0, down: now.1 - last.1, state, accounts, working, progress }));
         last = now;
     }
 }
@@ -850,135 +486,230 @@ fn purge() {
     }
 }
 
+/// What the interface asks for; slow work runs on the runtime's threads.
+struct Commands {
+    s: Arc<AppState>,
+    rt: tokio::runtime::Handle,
+}
+
+impl Backend for Commands {
+    fn config(&self) -> Config {
+        self.s.cfg.lock().unwrap().clone()
+    }
+    fn save_config(&self, cfg: Config) -> R<()> {
+        save_config(&self.s, cfg)
+    }
+    fn log(&self) -> Vec<LogEntry> {
+        self.s.log.lock().unwrap().clone()
+    }
+    fn pause(&self) {
+        self.s.pause();
+    }
+    fn resume(&self) {
+        self.s.resume();
+    }
+    fn sync_now(&self) {
+        self.s.wake.notify_one();
+    }
+    fn ask_delete(&self) -> BTreeMap<String, Vec<String>> {
+        self.s.ask_delete.lock().unwrap().clone()
+    }
+    fn answer_delete(&self, account: &str, paths: Vec<String>, choice: &str) -> R<()> {
+        answer_delete(&self.s, account, paths, choice)
+    }
+    fn sign_out(&self, account: &str) -> R<()> {
+        sign_out(&self.s, account)
+    }
+    fn open_folder(&self, path: &str) -> R<()> {
+        open_folder(path)
+    }
+    fn open_support(&self, link: &str) -> R<()> {
+        open_support(link)
+    }
+    fn work_area(&self) -> Option<[f32; 4]> {
+        win::work_area()
+    }
+    fn start(&self, request: Request) {
+        use cloudtide_ui::Event as E;
+        let s = self.s.clone();
+        self.rt.spawn(async move {
+            let e = match request {
+                Request::PickFolder => {
+                    let path = tokio::task::spawn_blocking(|| rfd::FileDialog::new().pick_folder()).await.ok().flatten();
+                    E::Folder(path.map(|p| p.display().to_string()))
+                }
+                Request::SignIn(k) => E::SignedIn(k, onedrive_sign_in(&s, k).await),
+                Request::AppleSignIn { id, password } => match icloud_sign_in(&s, &id, &password).await {
+                    Ok(true) => E::AppleNeedsCode,
+                    r => E::SignedIn("icloud", r.map(|_| ())),
+                },
+                Request::AppleCode(code) => E::SignedIn("icloud", icloud_verify(&s, &code).await),
+                Request::Items(k, path) => {
+                    let r = folders(&s, k, &path).await;
+                    E::Items(k, path, r)
+                }
+                Request::Quota(k) => E::Quota(k, quota(&s, k).await.ok()),
+                Request::CheckUpdate => E::UpdateChecked(update::check().await.map(|u| u.map(|u| u.version))),
+                Request::InstallUpdate => match update::install(|v| s.log(format!("Güncelleme indiriliyor: {v}"))).await {
+                    // Interrupted transfers resume after the restart, so nothing is lost.
+                    Ok(()) => return s.quit(),
+                    Err(e) => E::InstallFailed(e),
+                },
+            };
+            s.emit(e);
+        });
+    }
+}
+
+/// The window and the tray icon, both on the main thread.
+struct Shell {
+    app: cloudtide_ui::App,
+    s: Arc<AppState>,
+    tray: Option<tray::Tray>,
+}
+
+impl eframe::App for Shell {
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if self.s.quit.load(Ordering::SeqCst) {
+            self.tray = None; // takes the icon away before the process ends
+            std::process::exit(0);
+        }
+        if let Some(t) = &mut self.tray {
+            t.show(&self.s.tray.lock().unwrap());
+        }
+        self.app.logic(ctx);
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        self.app.show(ui);
+    }
+}
+
+/// shortcut: moves data kept under the app's old name; drop once nobody runs a pre-rename build.
+fn move_old_data() -> std::io::Result<()> {
+    for (var, old, new) in [("APPDATA", "DriveSync", "CloudTide"), ("LOCALAPPDATA", "drivesync", "cloudtide")] {
+        let Ok(base) = std::env::var(var).map(PathBuf::from) else { continue };
+        let (old, new) = (base.join(old), base.join(new));
+        // Entry by entry: something (a test, the CLI) may have made the new folder already.
+        if let Ok(items) = std::fs::read_dir(&old) {
+            std::fs::create_dir_all(&new)?;
+            for e in items.flatten() {
+                let to = new.join(e.file_name());
+                if !to.exists() {
+                    std::fs::rename(e.path(), to)?;
+                }
+            }
+            let _ = std::fs::remove_dir(&old); // only if now empty
+        }
+    }
+    Ok(())
+}
+
+fn load_config(path: &std::path::Path) -> Config {
+    // A broken file must not erase the user's choices: keep it aside.
+    let mut cfg = match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
+            let _ = std::fs::rename(path, path.with_extension("json.bozuk"));
+            Config::default()
+        }),
+        Err(_) => Config::default(),
+    };
+    // Themes and languages this version does not know; "fusion" was 0.1's default.
+    if cfg.theme != "light" {
+        cfg.theme = "black".into();
+    }
+    if !LANGS.iter().any(|l| l.0 == cfg.lang) {
+        cfg.lang = "en".into();
+    }
+    cfg.schedule.resize(7, ALL_DAY);
+    cfg
+}
+
+fn run() -> R<()> {
+    move_old_data().map_err(err)?;
+    let path = PathBuf::from(std::env::var("APPDATA").map_err(err)?).join("CloudTide").join("config.json");
+    let cfg = load_config(&path);
+    let (up, down, up_meter, down_meter) = (RateLimit::new(0), RateLimit::new(0), Meter::default(), Meter::default());
+    let io = ACCOUNTS
+        .map(|k| {
+            let io = Io { up: RateLimit::under(&up, 0), down: RateLimit::under(&down, 0), up_meter: Meter::under(&up_meter), down_meter: Meter::under(&down_meter) };
+            (k, io)
+        })
+        .into();
+    // Windows starts it with --minimized; then it may stay in the tray.
+    let quiet = std::env::args().any(|a| a == "--minimized") && cfg.start_minimized;
+    let (events, rx) = mpsc::channel();
+    let s = Arc::new(AppState {
+        path,
+        ctl: SyncControl::new(),
+        paused_by_schedule: AtomicBool::new(false),
+        up,
+        down,
+        up_meter,
+        down_meter,
+        io,
+        log: Mutex::default(),
+        busy: Mutex::default(),
+        progress: Mutex::default(),
+        wake: tokio::sync::Notify::new(),
+        providers: Mutex::default(),
+        icloud: Mutex::default(),
+        ask_delete: Mutex::default(),
+        answers: Mutex::default(),
+        events,
+        ui: OnceLock::new(),
+        tray: Mutex::new(tray::View::new(&cfg, State::Running, &BTreeMap::new(), &BTreeMap::new())),
+        quit: AtomicBool::new(false),
+        cfg: Mutex::new(cfg.clone()),
+    });
+    s.apply_limits(&cfg);
+    s.log("CloudTide başlatıldı");
+
+    let rt = tokio::runtime::Runtime::new().map_err(err)?;
+    rt.spawn(ticker(s.clone()));
+    rt.spawn(sync_loop(s.clone()));
+    rt.spawn(update_loop(s.clone()));
+    let again = s.clone();
+    win::on_second_start(move || again.emit(cloudtide_ui::Event::Show));
+
+    let icon = tray::icon_rgba();
+    let options = eframe::NativeOptions {
+        // Hidden until `Show`: the interface places the window first.
+        viewport: egui::ViewportBuilder::default()
+            .with_title("CloudTide")
+            .with_inner_size([400.0, 768.0])
+            .with_decorations(false)
+            .with_visible(false)
+            .with_icon(egui::IconData { rgba: icon.0, width: icon.1, height: icon.2 }),
+        ..Default::default()
+    };
+    let rt = rt.handle().clone();
+    eframe::run_native(
+        "CloudTide",
+        options,
+        Box::new(move |cc| {
+            win::round_corners(cc);
+            let _ = s.ui.set(cc.egui_ctx.clone());
+            let tray = tray::Tray::new(&s)?;
+            let app = cloudtide_ui::App::new(&cc.egui_ctx, Box::new(Commands { s: s.clone(), rt }), rx, update::VERSION);
+            if !quiet {
+                s.emit(cloudtide_ui::Event::Show);
+            }
+            Ok(Box::new(Shell { app, s, tray: Some(tray) }))
+        }),
+    )
+    .map_err(err)
+}
+
 fn main() {
     if std::env::args().any(|a| a == "--purge") {
         return purge();
     }
-    tauri::Builder::default()
-        // A second copy would sync the same folders twice: show this one instead.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        // Closing the window keeps CloudTide syncing in the tray; "Çıkış" quits.
-        .on_window_event(|w, e| {
-            if let WindowEvent::CloseRequested { api, .. } = e {
-                api.prevent_close();
-                let _ = w.hide();
-            }
-        })
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
-        .setup(|app| {
-            // shortcut: moves data kept under the app's old name; drop once nobody runs a pre-rename build.
-            for (var, old, new) in [("APPDATA", "DriveSync", "CloudTide"), ("LOCALAPPDATA", "drivesync", "cloudtide")] {
-                let (old, new) = (PathBuf::from(std::env::var(var)?).join(old), PathBuf::from(std::env::var(var)?).join(new));
-                // Entry by entry: something (a test, the CLI) may have made the new folder already.
-                if let Ok(items) = std::fs::read_dir(&old) {
-                    std::fs::create_dir_all(&new)?;
-                    for e in items.flatten() {
-                        let to = new.join(e.file_name());
-                        if !to.exists() {
-                            std::fs::rename(e.path(), to)?;
-                        }
-                    }
-                    let _ = std::fs::remove_dir(&old); // only if now empty
-                }
-            }
-            let path = PathBuf::from(std::env::var("APPDATA")?).join("CloudTide").join("config.json");
-            // A broken file must not erase the user's choices: keep it aside.
-            let cfg = match std::fs::read_to_string(&path) {
-                Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
-                    let _ = std::fs::rename(&path, path.with_extension("json.bozuk"));
-                    Config::default()
-                }),
-                Err(_) => Config::default(),
-            };
-            let (up, down, up_meter, down_meter) = (RateLimit::new(0), RateLimit::new(0), Meter::default(), Meter::default());
-            let io = ACCOUNTS
-                .map(|k| {
-                    let io = Io { up: RateLimit::under(&up, 0), down: RateLimit::under(&down, 0), up_meter: Meter::under(&up_meter), down_meter: Meter::under(&down_meter) };
-                    (k, io)
-                })
-                .into_iter()
-                .collect();
-            // Windows starts it with --minimized; then it may stay in the tray.
-            let quiet = std::env::args().any(|a| a == "--minimized") && cfg.start_minimized;
-            let state = AppState {
-                path,
-                cfg: Mutex::new(cfg.clone()),
-                ctl: SyncControl::new(),
-                paused_by_schedule: AtomicBool::new(false),
-                up,
-                down,
-                up_meter,
-                down_meter,
-                io,
-                log: Mutex::new(Vec::new()),
-                busy: Mutex::default(),
-                progress: Mutex::default(),
-                wake: tokio::sync::Notify::new(),
-                providers: Mutex::default(),
-                icloud: Mutex::default(),
-                ask_delete: Mutex::default(),
-                answers: Mutex::default(),
-            };
-            state.apply_limits(&cfg);
-            state.log("CloudTide başlatıldı");
-            app.manage(state);
-            tauri::async_runtime::spawn(ticker(app.handle().clone()));
-            tauri::async_runtime::spawn(sync_loop(app.handle().clone()));
-            tauri::async_runtime::spawn(update_loop(app.handle().clone()));
-            build_tray(app.handle())?;
-            if !quiet {
-                show_main(app.handle());
-            }
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            get_config,
-            icloud_sign_in,
-            icloud_verify,
-            save_config,
-            get_log,
-            pause_all,
-            resume_all,
-            pick_folder,
-            open_folder,
-            open_support,
-            onedrive_sign_in,
-            onedrive_sign_out,
-            onedrive_folders,
-            onedrive_quota,
-            sync_now,
-            check_update,
-            install_update,
-            get_ask_delete,
-            answer_delete,
-        ])
-        .run(tauri::generate_context!())
-        .expect("CloudTide could not start");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{ALL_DAY, allowed, speed_text};
-
-    #[test]
-    fn tray_speed_text() {
-        assert_eq!(speed_text(0, 1), "0 B/sn");
-        assert_eq!(speed_text(3_670_016, 1), "3,5 MB/sn");
-        assert_eq!(speed_text(3_670_016, 0), "3.5 MB/s");
-        assert_eq!(speed_text(874_803, 2), "854,3 KB/s");
+    // A second copy would sync the same folders twice: show the first one instead.
+    if !win::first_copy() {
+        return;
     }
-
-    #[test]
-    fn weekly_schedule() {
-        let night = (0..7).chain(22..24).fold(0u32, |m, h| m | 1 << h); // 22:00-07:00
-        let week = [night, night, night, night, night, ALL_DAY, 0]; // Sat all day, Sun never
-        assert!(allowed(&week, 0, 23));
-        assert!(allowed(&week, 0, 6));
-        assert!(!allowed(&week, 0, 7));
-        assert!(!allowed(&week, 4, 12));
-        assert!(allowed(&week, 5, 12));
-        assert!(!allowed(&week, 6, 3));
+    win::remove_webview_cache();
+    if let Err(e) = run() {
+        rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("CloudTide").set_description(format!("CloudTide could not start.\n\n{e}")).show();
     }
 }

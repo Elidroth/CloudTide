@@ -27,7 +27,7 @@ body:
     attributes:
       label: Sürüm / Version
       description: Ayarlar → Güncellemeler / Settings → Updates
-      placeholder: "0.1b · 20.12.2026 23:37"
+      placeholder: "0.2b · 31.12.2026 23:37"
   - type: textarea
     id: log
     attributes:

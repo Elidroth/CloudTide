@@ -5,18 +5,29 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow = "1.0.105"
+auto-launch = "0.6.1"
+base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+cloudtide-ui = { path = "../cloudtide-ui" }
+# DirectX 12 is on every supported Windows, also without a graphics card.
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "wgpu_no_default_features"] }
+egui = { version = "0.38.1", default-features = false }
 futures-util = { version = "0.3.34", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+minisign-verify = "0.3.2"
+raw-window-handle = "0.6"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+rfd = { version = "0.18", default-features = false }
+semver = "1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sync-core = { path = "../sync-core" }
-tauri = { version = "2.13.1", features = ["tray-icon"] }
-tauri-plugin-autostart = "2.7.0"
-tauri-plugin-dialog = "2.9.0"
-tauri-plugin-single-instance = "2.5.5"
-tauri-plugin-updater = "2.14.1"
-tokio = { version = "1.54.2", features = ["time", "sync"] }
+tempfile = "3"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "time", "sync"] }
+tray-icon = { version = "0.27", default-features = false }
+wgpu = { version = "30", default-features = false, features = ["dx12", "wgsl"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Security", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
-tauri-build = { version = "2.8.1", features = [] }
+serde_json = "1.0.157"
+tauri-winres = "0.3"

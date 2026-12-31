@@ -2,28 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "CloudTide",
   "identifier": "app.cloudtide.desktop",
-  "build": {
-    "frontendDist": "ui"
-  },
-  "app": {
-    "withGlobalTauri": true,
-    "windows": [
-      {
-        "label": "main",
-        "title": "CloudTide",
-        "width": 1024,
-        "height": 768,
-        "minWidth": 860,
-        "minHeight": 600,
-        "visible": false,
-        "decorations": false,
-        "shadow": true
-      }
-    ],
-    "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
-    }
-  },
   "bundle": {
     "active": true,
     "targets": [
@@ -37,6 +15,9 @@
     "publisher": "CloudTide",
     "shortDescription": "Pausable OneDrive and iCloud Drive sync",
     "windows": {
+      "webviewInstallMode": {
+        "type": "skip"
+      },
       "nsis": {
         "installMode": "currentUser",
         "languages": [
