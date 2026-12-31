@@ -204,7 +204,7 @@ const TEXT: &[(&str, [&str; 5])] = &[
     ("{n} klasör eşitlemede", ["{n} folders syncing", "{n} Ordner werden synchronisiert", "{n} dossiers synchronisés", "{n} cartelle in sincronizzazione", "{n} pastas a sincronizar"]),
     ("Sınır: ↑ {up} · ↓ {down}", ["Limit: ↑ {up} · ↓ {down}", "Limit: ↑ {up} · ↓ {down}", "Limite : ↑ {up} · ↓ {down}", "Limite: ↑ {up} · ↓ {down}", "Limite: ↑ {up} · ↓ {down}"]),
     ("Bu hesap: ↑ {up} · ↓ {down}", ["This account: ↑ {up} · ↓ {down}", "Dieses Konto: ↑ {up} · ↓ {down}", "Ce compte : ↑ {up} · ↓ {down}", "Questo account: ↑ {up} · ↓ {down}", "Esta conta: ↑ {up} · ↓ {down}"]),
-    ("Şimdi eşitle", ["Sync now", "Jetzt synchronisieren", "Synchroniser", "Sincronizza ora", "Sincronizar agora"]),
+    ("Şimdi eşitle", ["Sync now", "Synchronisieren", "Synchroniser", "Sincronizza", "Sincronizar"]),
     ("Bağlantı hızı", ["Connection speed", "Verbindungsgeschwindigkeit", "Vitesse de connexion", "Velocità di connessione", "Velocidade da ligação"]),
     ("Gönderme", ["Upload", "Hochladen", "Envoi", "Caricamento", "Envio"]),
     ("Alma", ["Download", "Herunterladen", "Réception", "Scaricamento", "Receção"]),

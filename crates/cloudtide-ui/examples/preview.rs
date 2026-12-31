@@ -1,6 +1,6 @@
 //! The interface on sample data: `cargo run -p cloudtide-ui --example preview`.
 //! PREVIEW picks the page: home, activity, folders, account, settings, support, ask, wizard, apple;
-//! add "wide", "light" or "en" after commas.
+//! add "wide", "light" or a language such as "en" after commas.
 use cloudtide_ui::*;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, mpsc};
@@ -97,7 +97,7 @@ fn main() -> eframe::Result {
     let has = |w: &str| want.split(',').any(|x| x == w);
     let page = want.split(',').next().unwrap_or_default().to_string();
     use Mode::*;
-    let mut cfg = Config { setup_done: page != "wizard" && page != "empty", drive_root: r"D:\CloudTide".into(), lang: if has("en") { "en" } else { "tr" }.into(), ..Default::default() };
+    let mut cfg = Config { setup_done: page != "wizard" && page != "empty", drive_root: r"D:\CloudTide".into(), lang: ["en", "de", "fr", "it", "pt"].into_iter().find(|l| has(l)).unwrap_or("tr").into(), ..Default::default() };
     if has("light") {
         cfg.theme = "light".into();
     }
