@@ -127,11 +127,12 @@ cargo test                      # testler
 cargo run -p cloudtide-ui --example preview   # arayüz, örnek verilerle (Linux'ta da çalışır)
 ```
 
-Kurulum paketini ve imzasını Tauri CLI hazırlar (uygulamanın kendisi Tauri kullanmaz): `cargo install tauri-cli --version "^2" --locked`.
+Kurulum paketini ve imzasını Tauri CLI hazırlar (uygulamanın kendisi Tauri kullanmaz); Node.js gerekir:
 
 ```
+cargo build --release -p cloudtide-app
 cd crates/cloudtide-app
-cargo tauri build               # target/release/bundle/nsis/*-setup.exe
+npx @tauri-apps/cli@2.13.1 bundle   # target/release/bundle/nsis/*-setup.exe
 ```
 
 Beta paketi: `powershell -File scripts\build-beta.ps1`. Sürümü derleme anına göre `0.2.0-beta.<yyyyMMddHHmm>` yapar (uygulamada `0.2b · tarih saat` görünür) ve kurulum dosyasını `dist\CloudTide_0.2b_<tarih-saat>\` klasörüne koyar. Bilgisayara araç kurmadan derlemek için GitHub'da **Actions → beta → Run workflow**; paket çalıştırmanın **Artifacts** bölümünden indirilir.
@@ -140,7 +141,7 @@ Beta paketi: `powershell -File scripts\build-beta.ps1`. Sürümü derleme anına
 
 Güncellemeler bir imzalama anahtarıyla imzalanır ve uygulama yalnızca bu anahtarla imzalanmış sürümleri kurar. Açık anahtar `tauri.conf.json` içindedir; gizli anahtar depoda **yoktur**.
 
-1. **Bir kez:** `cargo tauri signer generate -w %USERPROFILE%\.tauri\cloudtide.key` komutunu çalıştırın ve çıkan açık anahtarı `tauri.conf.json → plugins.updater.pubkey` alanına yazın. Gizli anahtarı GitHub deposunun **Settings → Secrets → Actions** bölümüne `TAURI_SIGNING_PRIVATE_KEY` olarak ekleyin (parola verdiyseniz `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` olarak da). Anahtarı kaybederseniz kurulu sürümler bir daha güncellenemez.
+1. **Bir kez:** `npx @tauri-apps/cli@2.13.1 signer generate -w %USERPROFILE%\.tauri\cloudtide.key` komutunu çalıştırın ve çıkan açık anahtarı `tauri.conf.json → plugins.updater.pubkey` alanına yazın. Gizli anahtarı GitHub deposunun **Settings → Secrets → Actions** bölümüne `TAURI_SIGNING_PRIVATE_KEY` olarak ekleyin (parola verdiyseniz `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` olarak da). Anahtarı kaybederseniz kurulu sürümler bir daha güncellenemez.
 2. **Her sürümde:** Kök `Cargo.toml`'daki `version` değerini artırıp commit'leyin, sonra aynı sürümle bir etiket gönderin: `git tag v0.3.0 && git push origin v0.3.0`. `.github/workflows/release.yml` kurulum paketini derler, imzalar ve `latest.json` ile birlikte yayınlar.
 
 Güncelleme adresi `tauri.conf.json → plugins.updater.endpoints` alanındadır; projeyi çatallayanlar buraya kendi depolarını yazmalıdır. Depo gizliyse sürümler indirilemez ve otomatik güncelleme çalışmaz.

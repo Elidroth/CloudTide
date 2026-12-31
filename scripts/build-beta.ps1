@@ -19,10 +19,14 @@ $conf = Join-Path $env:TEMP "cloudtide-version.json"
 '{"version":"' + $version + '"}' | Set-Content $conf -Encoding ascii
 Push-Location (Join-Path $root "crates\cloudtide-app")
 try {
-    cargo tauri build --config $conf
-    if ($LASTEXITCODE -ne 0) { throw "cargo tauri build failed" }
+    $env:TAURI_CONFIG = Get-Content $conf -Raw # build.rs takes the version from it
+    cargo build --release --locked
+    if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+    npx.cmd --yes "@tauri-apps/cli@2.13.1" bundle --config $conf
+    if ($LASTEXITCODE -ne 0) { throw "tauri bundle failed" }
 } finally {
     Pop-Location
+    Remove-Item Env:TAURI_CONFIG -ErrorAction SilentlyContinue
     Remove-Item $conf -ErrorAction SilentlyContinue
 }
 
